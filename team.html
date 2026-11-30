@@ -32,7 +32,7 @@
 
   <section class="card mt-8 overflow-hidden">
     <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
-      <div><h2 class="sec-title">This week, by person</h2><p class="text-[12.5px] faint mt-0.5">Monday to today, including work logged on claims today. The small bars show the last four weeks. Open a row for contact details, open work and weekly numbers.</p></div>
+      <div><h2 class="sec-title">This week, by person</h2><p class="text-[12.5px] faint mt-0.5">Monday to today, including work logged on claims today. The small bars show the last four weeks. Click a person to see their contact details, open work and weekly numbers.</p></div>
       <button class="btn btn-ghost btn-sm ml-auto" id="dl"><svg width="14" height="14"><use href="#i-download"/></svg>Download</button>
     </div>
     <div class="tbl-wrap"><table class="tbl min-w-[960px]" id="people"></table></div>
@@ -73,7 +73,7 @@
     return { worked: new Set(acts.map(x => x.q.id)).size, appeals: acts.filter(x => /^Sent level/.test(x.a.what)).length, calls: acts.filter(x => /^Payer call/.test(x.a.what)).length,
       recovered: [...new Set(acts.filter(x => /recovered/.test(x.a.what)).map(x => x.q))].reduce((a, q) => a + (q.appeal?.recovered || 0), 0) };
   };
-  let openP = null;
+  let rowData = {};
   const sec = (title, body) => `<div class="d-sec"><h4>${title}</h4>${body}</div>`;
   const kv = pairs => `<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px] leading-[1.45]">${pairs.map(([k, v]) => `<dt class="faint">${k}</dt><dd class="text-right font-medium min-w-0">${v}</dd>`).join('')}</dl>`;
   const isOpenItem = q => q.type === 'appeals' ? !q.appeal.outcome : q.state === 'open';
@@ -95,31 +95,33 @@
     const log = L.ALL().flatMap(q => q.activity.filter(a => a.who === t.name).map(a => ({ q, a }))).sort((x, y) => y.a.t.localeCompare(x.a.t)).slice(0, 5);
     const load = openN / t.capacity;
 
-    return `<div class="detail-panel p-4 sm:p-5"><div class="grid gap-6 lg:grid-cols-3">
-      <div class="min-w-0">
-        ${sec('Contact and coverage', kv([
-          ['Email', `<a class="underline underline-offset-4 decoration-[var(--line)] hover:decoration-current focus-ring rounded" href="mailto:${t.email}">${t.email}</a>`],
-          ['Phone', `<span class="num">Ext. ${t.ext}</span>`], ['Hours', t.hours], ['On the team since', t.since],
-          ['Certifications', t.certs], ['Payer focus', t.payers], ['Covers when out', t.backup],
-          ['Last sign-in', user.last || 'Unknown'], ['Two-step sign-in', user.mfa ? 'On' : '<span style="color: var(--crit-ink)">Off</span>'],
-        ]))}
-        <p class="text-[12.5px] muted leading-[1.6] mt-4">${t.focus}</p>
+    return `<div class="flex items-start gap-4">
+        <span class="avatar flex-none" style="width:48px;height:48px;font-size:16px">${t.initials}</span>
+        <div class="min-w-0 leading-snug">
+          <div class="text-[14px] font-semibold" style="color: var(--ink)">${esc(t.role)}</div>
+          <div class="text-[13px] mt-1 flex flex-wrap gap-x-4 gap-y-1"><a class="underline underline-offset-4 decoration-[var(--line)] hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--hl)] rounded active:opacity-70" href="mailto:${t.email}">${t.email}</a><span class="num muted">Ext. ${t.ext}</span></div>
+        </div>
       </div>
-      <div class="min-w-0">
-        <div class="stat-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+      <p class="text-[13px] muted leading-[1.6] mt-4">${t.focus}</p>
+      <div class="d-sec mt-5"><div class="stat-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
           <div class="stat"><span>Load</span><b class="num" style="${load > .85 ? 'color: var(--crit-ink)' : ''}">${pct(load, 0)}</b></div>
           <div class="stat"><span>Overdue</span><b class="num" style="${overdue ? 'color: var(--crit-ink)' : ''}">${overdue}</b></div>
           <div class="stat"><span>Filing in 7d</span><b class="num" style="${filingSoon ? 'color: var(--crit-ink)' : ''}">${filingSoon}</b></div>
-        </div>
-        <div class="mt-5">${sec(`Open work, ${mine.length} claims`, byKind.length ? kv(byKind.map(([l, n, v]) => [l, `<span class="num">${n}<span class="faint font-normal"> · ${money(v)}</span></span>`])) : '<p class="text-[13px] faint">Nothing open.</p>')}</div>
-        ${byPractice.length ? `<div class="mt-5">${sec('By practice', byPractice.map(([c, n]) => `<div class="flex items-center gap-3 text-[12.5px] mb-2"><span class="w-24 truncate">${c.short}</span><div class="mini-bar flex-1"><i style="width:${n / maxP * 100}%; background: var(--hl)"></i></div><span class="num w-7 text-right">${n}</span></div>`).join(''))}</div>` : ''}
-        ${top.length ? `<div class="mt-5">${sec('Needs attention first', `<ul class="flex flex-col gap-1">${top.map(q => `<li><button class="ring-btn" data-claim-act="open" data-id="${q.id}"><span class="ring ${q.type === 'filing' && q.daysLeft <= 7 || (q.followDays ?? 0) < 0 ? 'ring-crit' : 'ring-warn'}"></span><span class="min-w-0 flex-1"><b class="block text-[13px] font-semibold" style="color: var(--ink)">${q.client.short}: ${q.claim}</b><span class="text-[12px] faint">${q.payer.n}, ${moneyFull(q.amt)}, ${why(q)}</span></span><svg class="chev" width="14" height="14"><use href="#i-chev"/></svg></button></li>`).join('')}</ul>`)}</div>` : ''}
-      </div>
-      <div class="min-w-0">
-        ${sec('Last four weeks', `<div class="grid grid-cols-[1fr_repeat(4,auto)] text-[12.5px]" role="table" aria-label="${esc(t.name)}, last four weeks"><div class="contents faint" role="row">${['Week of', 'Worked', 'Appeals', 'Calls', isLuis ? 'Posted' : 'Recovered'].map((h, k) => `<span role="columnheader" class="pb-1.5 ${k ? 'text-right pl-4' : ''}">${h}</span>`).join('')}</div>${weeks.map((w, k) => { const x = k === 3 ? cur : w; return `<div class="contents" role="row">${[`${w.week}${k === 3 ? ' <span class="faint">(so far)</span>' : ''}`, x.worked, x.appeals, x.calls, `<b class="font-semibold">${moneyK(isLuis ? x.posted : x.recovered)}</b>`].map((v, j) => `<span role="cell" class="py-1.5 border-t ${j ? 'text-right num pl-4' : ''}" style="border-color: var(--line)">${v}</span>`).join('')}</div>`; }).join('')}</div>`)}
-        <div class="mt-5">${sec('Today in Ledgerline', log.length ? `<ul class="flex flex-col gap-2 text-[12.5px]">${log.map(({ q, a }) => `<li class="flex gap-3"><span class="num faint w-10 flex-none">${a.t}</span><span class="min-w-0">${esc(a.what)}<span class="faint">, ${q.client.short} ${q.claim}</span></span></li>`).join('')}</ul>` : `<p class="text-[13px] faint">No work logged on claims yet today.</p>`)}</div>
-      </div>
-    </div></div>`;
+        </div></div>
+      ${top.length ? `${sec('Needs attention first', `<ul class="flex flex-col gap-1">${top.map(q => `<li><button class="ring-btn" data-claim-act="open" data-id="${q.id}"><span class="ring ${q.type === 'filing' && q.daysLeft <= 7 || (q.followDays ?? 0) < 0 ? 'ring-crit' : 'ring-warn'}"></span><span class="min-w-0 flex-1"><b class="block text-[13px] font-semibold" style="color: var(--ink)">${q.client.short}: ${q.claim}</b><span class="text-[12px] faint">${q.payer.n}, ${moneyFull(q.amt)}, ${why(q)}</span></span><svg class="chev" width="14" height="14"><use href="#i-chev"/></svg></button></li>`).join('')}</ul>`)}` : ''}
+      ${sec(`Open work, ${mine.length} claims`, byKind.length ? kv(byKind.map(([l, n, v]) => [l, `<span class="num">${n}<span class="faint font-normal"> · ${money(v)}</span></span>`])) : '<p class="text-[13px] faint">Nothing open.</p>')}
+      ${byPractice.length ? `${sec('By practice', byPractice.map(([c, n]) => `<div class="flex items-center gap-3 text-[12.5px] mb-2"><span class="w-24 truncate">${c.short}</span><div class="mini-bar flex-1"><i style="width:${n / maxP * 100}%; background: var(--hl)"></i></div><span class="num w-7 text-right">${n}</span></div>`).join(''))}` : ''}
+      ${sec('Last four weeks', `<div class="grid grid-cols-[1fr_repeat(4,auto)] text-[12.5px]" role="table" aria-label="${esc(t.name)}, last four weeks"><div class="contents faint" role="row">${['Week of', 'Worked', 'Appeals', 'Calls', isLuis ? 'Posted' : 'Recovered'].map((h, k) => `<span role="columnheader" class="pb-1.5 ${k ? 'text-right pl-4' : ''}">${h}</span>`).join('')}</div>${weeks.map((w, k) => { const x = k === 3 ? cur : w; return `<div class="contents" role="row">${[`${w.week}${k === 3 ? ' <span class="faint">(so far)</span>' : ''}`, x.worked, x.appeals, x.calls, `<b class="font-semibold">${moneyK(isLuis ? x.posted : x.recovered)}</b>`].map((v, j) => `<span role="cell" class="py-1.5 border-t ${j ? 'text-right num pl-4' : ''}" style="border-color: var(--line)">${v}</span>`).join('')}</div>`; }).join('')}</div>`)}
+      ${sec('Today in Ledgerline', log.length ? `<ul class="flex flex-col gap-2 text-[12.5px]">${log.map(({ q, a }) => `<li class="flex gap-3"><span class="num faint w-10 flex-none">${a.t}</span><span class="min-w-0">${esc(a.what)}<span class="faint">, ${q.client.short} ${q.claim}</span></span></li>`).join('')}</ul>` : `<p class="text-[13px] faint">No work logged on claims yet today.</p>`)}
+      ${sec('Schedule and access', kv([
+          ['Hours', t.hours], ['On the team since', t.since],
+          ['Certifications', t.certs], ['Payer focus', t.payers], ['Covers when out', t.backup],
+          ['Last sign-in', user.last || 'Unknown'], ['Two-step sign-in', user.mfa ? 'On' : '<span style="color: var(--crit-ink)">Off</span>'],
+        ]))}`;
+  }
+
+  function showPerson(name) {
+    window.CLAIMS.open(name, personDetail(...rowData[name]), { wide: true });
   }
 
   function render() {
@@ -132,12 +134,12 @@
 
     $('#people').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Person</th><th>Practices</th><th>Open claims</th><th class="r">Worked</th><th class="r">Appeals</th><th class="r">Payer calls</th><th class="r">Recovered</th><th>4 weeks</th></tr></thead><tbody>${T.map((t, i) => {
       const w = L.PRODUCTIVITY[t.name], cur = wk[i], today = n => n ? `<span class="block text-[11.5px]" style="color: var(--good-ink)">+${n} today</span>` : '', load = open[i] / t.capacity, prs = L.CLIENTS.filter(c => c.biller === t.name);
-      const isOpen = openP === t.name;
-      return `<tr class="expandable ${isOpen ? 'is-open' : ''}" tabindex="0" aria-expanded="${isOpen}" data-person="${esc(t.name)}" aria-label="${isOpen ? 'Hide' : 'Show'} details for ${esc(t.name)}"><td class="pl-5 sm:pl-6"><span class="flex items-center gap-3"><svg class="chev" width="13" height="13"><use href="#i-chev"/></svg><span class="avatar">${t.initials}</span><span class="leading-tight"><b class="block text-[13.5px] font-semibold">${t.name}</b><span class="text-[12px] faint">${t.role}</span></span></span></td>
+      rowData[t.name] = [t, i, open[i], cur];
+      return `<tr class="expandable" tabindex="0" aria-haspopup="dialog" data-person="${esc(t.name)}" aria-label="Open details for ${esc(t.name)}"><td class="pl-5 sm:pl-6"><span class="flex items-center gap-3"><svg class="chev" width="13" height="13"><use href="#i-chev"/></svg><span class="avatar">${t.initials}</span><span class="leading-tight"><b class="block text-[13.5px] font-semibold">${t.name}</b><span class="text-[12px] faint">${t.role}</span></span></span></td>
         <td class="text-[13px] muted">${prs.length ? prs.map(c => c.short).join(', ') : 'All, as lead'}</td>
         <td><div class="flex items-center gap-2"><div class="mini-bar w-20"><i style="display:block;height:100%;width:${Math.min(100, load * 100)}%;background:${load > .85 ? 'var(--crit)' : load > .65 ? 'var(--warn)' : 'var(--hl)'};border-radius:99px"></i></div><span class="num text-[12.5px] ${load > .85 ? '' : 'muted'}" style="${load > .85 ? 'color: var(--crit-ink); font-weight: 600' : ''}">${open[i]} / ${t.capacity}</span></div></td>
         <td class="r num">${cur.worked}${today(cur.live.worked)}</td><td class="r num">${cur.appeals}${today(cur.live.appeals)}</td><td class="r num">${cur.calls}${today(cur.live.calls)}</td><td class="r num font-semibold">${t.name === 'Luis Ortega' ? `<span title="Payments posted">${money(cur.posted)} posted</span>` : moneyFull(cur.recovered)}</td>
-        <td>${bars(w.map(x => t.name === 'Luis Ortega' ? x.posted : x.recovered), 'var(--hl)')}</td></tr>${isOpen ? `<tr class="detail"><td colspan="8">${personDetail(t, i, open[i], cur)}</td></tr>` : ''}`; }).join('')}
+        <td>${bars(w.map(x => t.name === 'Luis Ortega' ? x.posted : x.recovered), 'var(--hl)')}</td></tr>`; }).join('')}
       <tr><td class="pl-5 sm:pl-6 text-[13px] faint" colspan="8">${L.CODER.name}, ${L.CODER.role.toLowerCase()}, reviews coding denials for Harbor, Northgate and Bayview. Coding work is tracked on the Denials page.</td></tr></tbody>`;
 
     $('#assign').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Practice</th><th class="r">Monthly charges</th><th class="r">Open claims</th><th>Owner</th></tr></thead><tbody>${L.CLIENTS.map(c => `<tr><td class="pl-5 sm:pl-6"><div class="font-medium">${c.name}</div><div class="text-[12px] faint">${c.spec}, ${c.pm}</div></td>
@@ -158,10 +160,9 @@
   }
 
   $('#people').addEventListener('click', e => {
-    if (e.target.closest('button, a, input, select, label, .detail')) return;
+    if (e.target.closest('button, a, input, select, label')) return;
     const row = e.target.closest('tr[data-person]'); if (!row) return;
-    const name = row.dataset.person; openP = openP === name ? null : name; render();
-    document.querySelector(`tr[data-person="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
+    showPerson(row.dataset.person);
   });
   $('#people').addEventListener('keydown', e => { const row = e.target.closest?.('tr[data-person]'); if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click(); } });
 
