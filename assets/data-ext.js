@@ -186,6 +186,14 @@
     });
   });
   TEAM.forEach(t => { t.capacity = { 'Dana Reyes': 20, 'Jordan Pike': 40, 'Ama Mensah': 45, 'Luis Ortega': 40 }[t.name]; });
+  // Profile details shown when a person's row is opened on the Team page.
+  const PROFILE = {
+    'Dana Reyes': { email: 'dana@billing.example', ext: '101', since: 'Mar 2019', hours: 'Mon–Fri, 7:30–4:00', certs: 'CPB, CRCR', payers: 'All payers; escalations and payer reps', backup: 'Jordan Pike', focus: 'Hands out the team pool, reviews write-offs over $500, signs off on appeal letters at level 2.' },
+    'Jordan Pike': { email: 'jordan@billing.example', ext: '114', since: 'Aug 2021', hours: 'Mon–Fri, 8:00–4:30', certs: 'CPB', payers: 'Aetna, UnitedHealthcare, Cigna', backup: 'Ama Mensah', focus: 'Works denials and appeals for the specialty practices. Owns medical-necessity and prior-auth appeals.' },
+    'Ama Mensah': { email: 'ama@billing.example', ext: '117', since: 'Jan 2022', hours: 'Mon–Thu, 8:00–5:30', certs: 'CRCS', payers: 'Medicare, Medicaid, BCBS', backup: 'Jordan Pike', focus: 'Follows up on unpaid claims past 30 days and chases payers by phone and portal.' },
+    'Luis Ortega': { email: 'luis@billing.example', ext: '122', since: 'Jun 2023', hours: 'Mon–Fri, 7:00–3:30', certs: 'In progress: CPB', payers: 'All payers, ERA and lockbox', backup: 'Dana Reyes', focus: 'Posts ERAs and paper checks, reconciles deposits, and flags underpayments against contracts.' },
+  };
+  TEAM.forEach(t => Object.assign(t, PROFILE[t.name]));
   const CODER = { name: 'Priya Nair', role: 'Certified coder (CPC)', initials: 'PN' };
 
   /* ---------- Fees: the billing company's invoice to each practice ---------- */
