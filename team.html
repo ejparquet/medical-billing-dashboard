@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline Team</title>
+<meta name="description" content="Biller productivity, workload against capacity, practice assignments and escalations.">
+<script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/glass.css">
+</head>
+<body data-page="team">
+<div class="canvas-bg" aria-hidden="true"></div>
+<script src="assets/icons.js"></script>
+
+<div class="page">
+  <header id="appbar" class="no-print"></header>
+
+  <section class="mt-9 grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
+    <div class="lg:col-span-7 min-w-0">
+      <h1 class="page-title font-display">Team</h1>
+      <p class="muted mt-3 text-[15px] max-w-[64ch] leading-[1.6]" id="summary"></p>
+    </div>
+    <div class="lg:col-span-5">
+      <div class="card p-5" id="capacity"></div>
+    </div>
+  </section>
+
+  <section class="card mt-8 overflow-hidden">
+    <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
+      <div><h2 class="sec-title">This week, by person</h2><p class="text-[12.5px] faint mt-0.5">Monday to today. The small bars show the last four weeks.</p></div>
+      <button class="btn btn-ghost btn-sm ml-auto" id="dl"><svg width="14" height="14"><use href="#i-download"/></svg>Download</button>
+    </div>
+    <div class="tbl-wrap"><table class="tbl min-w-[960px]" id="people"></table></div>
+  </section>
+
+  <section class="grid grid-cols-1 xl:grid-cols-12 gap-5 mt-5 items-start">
+    <div class="card xl:col-span-7 overflow-hidden min-w-0">
+      <div class="px-5 sm:px-6 pt-5 pb-4 border-b" style="border-color: var(--line)"><h2 class="sec-title">Who works which practice</h2><p class="text-[12.5px] faint mt-0.5">Billers only see the practices assigned to them. Changing the owner moves the practice’s open claims too.</p></div>
+      <div class="tbl-wrap"><table class="tbl min-w-[600px]" id="assign"></table></div>
+    </div>
+    <div class="xl:col-span-5 flex flex-col gap-5 min-w-0">
+      <div class="card p-5 sm:p-6"><div class="flex items-center gap-3"><span class="icon-circle"><svg width="16" height="16"><use href="#i-arrow-up"/></svg></span><h2 class="sec-title">Escalated to you</h2></div><ul class="flex flex-col gap-2 mt-4" id="escalated"></ul></div>
+      <div class="card p-5 sm:p-6"><div class="flex items-center gap-3"><span class="icon-circle"><svg width="16" height="16"><use href="#i-building"/></svg></span><h2 class="sec-title">Room for a new client?</h2></div><div class="mt-4" id="room"></div></div>
+    </div>
+  </section>
+</div>
+
+<div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
+<script src="assets/claims.js"></script>
+<script>
+(() => {
+  const L = window.LEDGER, R = window.ROLES, me = R.me;
+  const { $, $$, moneyFull, money, pct, esc, chip, toast, download } = window.UI;
+  R.mountAppBar('team');
+  const canEdit = me.role === 'manager' || me.role === 'owner';
+
+  const openFor = n => L.ALL().filter(q => q.assignee === n && (q.type === 'appeals' ? !q.appeal.outcome : q.state === 'open')).length;
+  const bars = (vals, color) => { const max = Math.max(...vals, 1); return `<svg width="${vals.length * 9}" height="22" aria-hidden="true">${vals.map((v, i) => `<rect x="${i * 9}" y="${22 - Math.max(2, v / max * 22)}" width="6" height="${Math.max(2, v / max * 22)}" rx="2" style="fill: ${color}; opacity: ${i === vals.length - 1 ? 1 : .5}"/>`).join('')}</svg>`; };
+
+  function render() {
+    const T = L.TEAM, open = T.map(t => openFor(t.name)), cap = T.reduce((a, t) => a + t.capacity, 0), used = open.reduce((a, b) => a + b, 0);
+    const wk = T.map(t => L.PRODUCTIVITY[t.name][3]);
+    $('#summary').innerHTML = `${T.length} people working ${L.CLIENTS.length} practices. This week the team worked <b class="num" style="color: var(--ink)">${wk.reduce((a, w) => a + w.worked, 0)}</b> claims, sent <b class="num" style="color: var(--ink)">${wk.reduce((a, w) => a + w.appeals, 0)}</b> appeals and recovered <b class="num" style="color: var(--good-ink)">${moneyFull(wk.reduce((a, w) => a + w.recovered, 0))}</b>.`;
+    $('#capacity').innerHTML = `<div class="flex items-baseline gap-2"><b class="font-display text-[34px] num" style="font-weight: 400">${pct(used / cap, 0)}</b><span class="text-[13px] muted">of capacity in use</span><span class="ml-auto text-[13px] muted num">${used} of ${cap} open claims</span></div>
+      <div class="prog mt-3"><i style="transform: scaleX(${Math.min(1, used / cap)}); ${used / cap > .85 ? 'background: var(--crit)' : ''}"></i></div>
+      <p class="text-[12.5px] faint mt-3">Capacity is the number of open claims a person can keep moving each week without deadlines slipping.</p>`;
+
+    $('#people').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Person</th><th>Practices</th><th>Open claims</th><th class="r">Worked</th><th class="r">Appeals</th><th class="r">Payer calls</th><th class="r">Recovered</th><th>4 weeks</th></tr></thead><tbody>${T.map((t, i) => {
+      const w = L.PRODUCTIVITY[t.name], cur = w[3], load = open[i] / t.capacity, prs = L.CLIENTS.filter(c => c.biller === t.name);
+      return `<tr><td class="pl-5 sm:pl-6"><span class="flex items-center gap-3"><span class="avatar">${t.initials}</span><span class="leading-tight"><b class="block text-[13.5px] font-semibold">${t.name}</b><span class="text-[12px] faint">${t.role}</span></span></span></td>
+        <td class="text-[13px] muted">${prs.length ? prs.map(c => c.short).join(', ') : 'All, as lead'}</td>
+        <td><div class="flex items-center gap-2"><div class="mini-bar w-20"><i style="display:block;height:100%;width:${Math.min(100, load * 100)}%;background:${load > .85 ? 'var(--crit)' : load > .65 ? 'var(--warn)' : 'var(--hl)'};border-radius:99px"></i></div><span class="num text-[12.5px] ${load > .85 ? '' : 'muted'}" style="${load > .85 ? 'color: var(--crit-ink); font-weight: 600' : ''}">${open[i]} / ${t.capacity}</span></div></td>
+        <td class="r num">${cur.worked}</td><td class="r num">${cur.appeals}</td><td class="r num">${cur.calls}</td><td class="r num font-semibold">${t.name === 'Luis Ortega' ? `<span title="Payments posted">${money(cur.posted)} posted</span>` : moneyFull(cur.recovered)}</td>
+        <td>${bars(w.map(x => t.name === 'Luis Ortega' ? x.posted : x.recovered), 'var(--hl)')}</td></tr>`; }).join('')}
+      <tr><td class="pl-5 sm:pl-6 text-[13px] faint" colspan="8">${L.CODER.name}, ${L.CODER.role.toLowerCase()}, reviews coding denials for Harbor, Northgate and Bayview. Coding work is tracked on the Denials page.</td></tr></tbody>`;
+
+    $('#assign').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Practice</th><th class="r">Monthly charges</th><th class="r">Open claims</th><th>Owner</th></tr></thead><tbody>${L.CLIENTS.map(c => `<tr><td class="pl-5 sm:pl-6"><div class="font-medium">${c.name}</div><div class="text-[12px] faint">${c.spec}, ${c.pm}</div></td>
+        <td class="r num">${money(c.base)}</td><td class="r num">${L.ALL().filter(q => q.client === c && q.state === 'open' && q.type !== 'appeals').length}</td>
+        <td>${canEdit ? `<label class="sr-only" for="own-${c.id}">Owner of ${c.name}</label><select class="fchip-select" id="own-${c.id}" data-owner="${c.id}">${L.TEAM.filter(t => t.name !== 'Dana Reyes').map(t => `<option ${t.name === c.biller ? 'selected' : ''}>${t.name}</option>`).join('')}</select>` : c.biller}</td></tr>`).join('')}</tbody>`;
+
+    const esc2 = L.AGED.filter(a => a.escalated);
+    const filing = L.QUEUE.filing.filter(q => q.daysLeft <= 5 && q.state === 'open');
+    $('#escalated').innerHTML = [...filing.map(q => `<li><button class="ring-btn" data-claim-act="open" data-id="${q.id}"><span class="ring ring-crit"></span><span class="min-w-0 flex-1"><b class="block text-[13px] font-semibold" style="color: var(--ink)">${q.client.short}: filing limit in ${q.daysLeft} days</b><span class="text-[12px] faint">${q.status}, ${moneyFull(q.amt)}, owner ${q.assignee ? q.assignee.split(' ')[0] : 'none'}</span></span><svg class="chev" width="14" height="14"><use href="#i-chev"/></svg></button></li>`),
+      ...esc2.map(a => `<li class="flex items-start gap-3 text-[13px] py-1"><span class="ring ring-warn mt-[5px]"></span><span><b class="font-semibold">${a.client.short}: ${a.claim}</b><span class="block text-[12px] faint">${a.age} days unpaid by ${a.payer.n}, ${moneyFull(a.amt)}. ${a.status}.</span></span></li>`)].join('') || '<li class="text-[13px] faint">Nothing escalated.</li>';
+
+    // New client capacity: open claims per $10K of monthly charges, from the current book
+    const perK = L.CLIENTS.reduce((a, c) => a + L.ALL().filter(q => q.client === c).length, 0) / L.CLIENTS.reduce((a, c) => a + c.base / 1e4, 0);
+    const spare = cap - used, sizes = [75000, 150000, 300000];
+    $('#room').innerHTML = `<p class="text-[13.5px] muted leading-[1.6]">The team has room for about <b class="num" style="color: var(--ink)">${spare}</b> more open claims. Each $10K a month in charges adds about <b class="num" style="color: var(--ink)">${perK.toFixed(1)}</b> open claims.</p>
+      <div class="flex flex-col gap-2 mt-4">${sizes.map(s => { const need = Math.round(s / 1e4 * perK), fits = need <= spare * .8; return `<div class="flex items-center gap-3 text-[13px]"><span class="w-24 num">${money(s)}/mo</span><span class="faint flex-1">adds ~${need} claims</span>${fits ? chip('good', 'check', 'Fits') : need <= spare ? chip('warn', 'alert', 'Tight') : chip('crit', 'x', 'Needs a hire')}</div>`; }).join('')}</div>
+      <p class="text-[12px] faint mt-4">Riverside Urgent Care is onboarding for Nov 1. ${R.can('admin') ? '<a class="underline underline-offset-4" href="admin.html#onboarding">See onboarding</a>' : ''}</p>`;
+  }
+
+  document.addEventListener('change', e => {
+    const o = e.target.closest('[data-owner]'); if (!o) return;
+    const c = L.CLIENTS.find(x => x.id === o.dataset.owner), was = c.biller, to = o.value;
+    c.biller = to; let n = 0;
+    L.ALL().forEach(q => { if (q.client === c && q.assignee === was) { q.assignee = to; q.touched = true; n++; } });
+    L.persist(); L.saveOwners(); L.logAudit(me.name, `Moved ${c.name} from ${was} to ${to} (${n} claims)`);
+    toast(`${c.short} and its ${n} claims moved to ${to}. ${was.split(' ')[0]} can no longer see this practice.`); render();
+  });
+  $('#dl').addEventListener('click', () => { download('team-productivity.csv', [['Person', 'Week', 'Worked', 'Appeals', 'Calls', 'Recovered', 'Posted'], ...L.TEAM.flatMap(t => L.PRODUCTIVITY[t.name].map(w => [t.name, w.week, w.worked, w.appeals, w.calls, w.recovered, w.posted]))]); toast('Downloaded four weeks of team numbers'); });
+  window.CLAIMS.onChange(render);
+  render();
+})();
+</script>
+</body>
+</html>

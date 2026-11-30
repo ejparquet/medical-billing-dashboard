@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline Admin</title>
+<meta name="description" content="Users and permissions by practice, onboarding new practices, data imports and the HIPAA audit log.">
+<script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/glass.css">
+</head>
+<body data-page="admin">
+<div class="canvas-bg" aria-hidden="true"></div>
+<script src="assets/icons.js"></script>
+
+<div class="page">
+  <header id="appbar" class="no-print"></header>
+
+  <section class="mt-9">
+    <h1 class="page-title font-display">Admin</h1>
+    <p class="muted mt-3 text-[15px] max-w-[70ch] leading-[1.6]" id="summary"></p>
+  </section>
+
+  <div class="tabs-line mt-7" role="tablist" aria-label="Views">
+    <button role="tab" data-tab="users">Users and permissions</button>
+    <button role="tab" data-tab="onboarding">Onboard a practice</button>
+    <button role="tab" data-tab="imports">Data imports</button>
+    <button role="tab" data-tab="audit">Audit log</button>
+  </div>
+
+  <section data-view="users" class="mt-6">
+    <div class="card overflow-hidden">
+      <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
+        <div><h2 class="sec-title">People who can sign in</h2><p class="text-[12.5px] faint mt-0.5">Staff see only the practices listed. Practice users see only their own practice, read-only.</p></div>
+        <button class="btn btn-primary btn-sm ml-auto" data-edit="new"><svg width="14" height="14"><use href="#i-plus"/></svg>Invite someone</button>
+      </div>
+      <div class="tbl-wrap"><table class="tbl min-w-[860px]" id="users"></table></div>
+    </div>
+    <div class="card mt-5 p-5 sm:p-6">
+      <h2 class="sec-title">What each role can do</h2>
+      <p class="text-[12.5px] faint mt-0.5">Roles are fixed so permissions stay predictable. Practice access is set per person above.</p>
+      <div class="tbl-wrap mt-4"><table class="tbl min-w-[760px]" id="matrix"></table></div>
+      <div class="legend mt-4"><span class="flex items-center gap-2"><span class="perm perm-yes"><svg><use href="#i-check"/></svg></span>Can do</span><span class="flex items-center gap-2"><span class="perm perm-read"><svg><use href="#i-eye"/></svg></span>View only</span><span class="flex items-center gap-2"><span class="perm perm-no"><svg><use href="#i-x"/></svg></span>No access</span></div>
+    </div>
+  </section>
+
+  <section data-view="onboarding" class="mt-6" hidden>
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div class="card xl:col-span-8 p-5 sm:p-6" id="onboarding"></div>
+      <div class="card xl:col-span-4 p-5 sm:p-6">
+        <h2 class="sec-title">Start another practice</h2>
+        <p class="text-[13px] muted mt-2 leading-[1.55]">You need a signed agreement and BAA, the tax ID and group NPI, and a list of providers. Everything else can be added as you go.</p>
+        <button class="btn btn-ghost mt-4" data-new-practice><svg width="15" height="15"><use href="#i-plus"/></svg>Add a practice</button>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="imports" class="mt-6" hidden>
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div class="card xl:col-span-5 overflow-hidden">
+        <div class="px-5 sm:px-6 pt-5 pb-4 border-b" style="border-color: var(--line)"><h2 class="sec-title">Connected systems</h2><p class="text-[12.5px] faint mt-0.5">Charges and claims sync from each practice’s system. Remittances arrive nightly from the clearinghouse.</p></div>
+        <ul id="sources"></ul>
+      </div>
+      <div class="card xl:col-span-7 p-5 sm:p-6 min-w-0">
+        <div class="flex flex-wrap items-center gap-3"><div><h2 class="sec-title">Column mapping: Riverside Urgent Care</h2><p class="text-[12.5px] faint mt-0.5">From <span class="claim-id">riverside_claims_oct.csv</span>, eClinicalWorks export, 1,412 rows</p></div></div>
+        <div class="tbl-wrap mt-4"><table class="tbl min-w-[560px]" id="mapping"></table></div>
+        <div class="flex flex-wrap items-center gap-2 mt-5"><p class="text-[12.5px] faint mr-auto" id="mapNote"></p><button class="btn btn-ghost btn-sm" id="testImport">Run a test import</button><button class="btn btn-primary btn-sm" id="saveMap">Save mapping</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="audit" class="mt-6" hidden>
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="search-pill"><svg width="16" height="16"><use href="#i-search"/></svg><input type="search" id="aq" placeholder="Search people or actions" aria-label="Search the audit log"></label>
+      <div class="seg" role="tablist" aria-label="Kind" id="aKinds"></div>
+      <button class="btn btn-ghost btn-sm ml-auto" id="aDl"><svg width="14" height="14"><use href="#i-download"/></svg>Download log</button>
+    </div>
+    <div class="card mt-4 overflow-hidden"><div class="tbl-wrap"><table class="tbl min-w-[700px]" id="audit"></table></div>
+      <p class="px-5 sm:px-6 py-4 border-t text-[12.5px] faint flex items-center gap-2" style="border-color: var(--line)"><svg width="13" height="13"><use href="#i-shield"/></svg>Kept for 6 years. Entries cannot be edited or deleted, including by admins.</p></div>
+  </section>
+</div>
+
+<div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
+<script src="assets/claims.js"></script>
+<script>
+(() => {
+  const L = window.LEDGER, R = window.ROLES, me = R.me;
+  const { $, $$, esc, chip, toast, download } = window.UI;
+  R.mountAppBar('admin');
+  const want = location.hash.slice(1);
+  const state = { tab: ['users', 'onboarding', 'imports', 'audit'].includes(want) ? want : 'users', aq: '', kind: 'all' };
+  const ROLE_NAME = { owner: 'Owner', manager: 'Billing lead', biller: 'Biller', coder: 'Coder', client: 'Practice user', admin: 'Admin' };
+  const short = id => L.CLIENTS.find(c => c.id === id)?.short;
+
+  function renderUsers() {
+    const staff = L.USERS.filter(u => u.role !== 'client'), noMfa = L.USERS.filter(u => !u.mfa);
+    $('#summary').innerHTML = `${staff.length} staff and ${L.USERS.length - staff.length} practice users. ${noMfa.length ? `<b style="color: var(--crit-ink)">${noMfa.length} ${noMfa.length === 1 ? 'person has' : 'people have'} not set up two-step sign-in.</b>` : 'Everyone uses two-step sign-in.'}`;
+    $('#users').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Person</th><th>Role</th><th>Practices</th><th>Two-step sign-in</th><th>Last active</th><th class="pr-5"></th></tr></thead><tbody>${L.USERS.map((u, i) => `<tr>
+        <td class="pl-5 sm:pl-6"><b class="block text-[13.5px] font-semibold">${esc(u.name)}</b><span class="text-[12px] faint">${esc(u.title)}</span></td>
+        <td class="text-[13px]">${ROLE_NAME[u.role]}</td>
+        <td class="text-[13px] muted max-w-[260px]">${u.practices === 'all' ? 'All practices' : u.practices.length ? u.practices.map(short).join(', ') : '<span style="color: var(--warn-ink)">None assigned</span>'}</td>
+        <td>${u.mfa ? chip('good', 'check', 'On') : chip('crit', 'alert', 'Not set up')}</td>
+        <td class="text-[13px] muted">${u.last}</td>
+        <td class="pr-5 r">${!u.mfa ? `<button class="btn btn-ghost btn-sm" data-remind="${i}">Send reminder</button>` : ''}<button class="btn btn-ghost btn-sm ml-1" data-edit="${i}">Edit access</button></td></tr>`).join('')}</tbody>`;
+    const caps = [
+      ['See practices', ['All', 'All', 'Assigned', 'Assigned', 'Own only', 'All']],
+      ['Work claims: appeals, calls, fixes', ['y', 'y', 'y', 'coding', 'n', 'n']],
+      ['Assign work and move practices', ['y', 'y', 'n', 'n', 'n', 'n']],
+      ['See patient names (with a reason, logged)', ['y', 'y', 'y', 'y', 'n', 'n']],
+      ['Post payments and close the month', ['y', 'y', 'post', 'n', 'n', 'n']],
+      ['Send client reports', ['y', 'y', 'n', 'n', 'n', 'n']],
+      ['Client portal: numbers, statements, invoice', ['r', 'r', 'n', 'n', 'r', 'n']],
+      ['Answer requests from the billing team', ['n', 'n', 'n', 'n', 'y', 'n']],
+      ['Manage users, imports, onboarding', ['y', 'n', 'n', 'n', 'n', 'y']],
+      ['Read the audit log', ['y', 'r', 'n', 'n', 'n', 'y']],
+    ];
+    const cell = v => v === 'y' ? '<span class="perm perm-yes" title="Can do"><svg><use href="#i-check"/></svg></span>' : v === 'n' ? '<span class="perm perm-no" title="No access"><svg><use href="#i-x"/></svg></span>' : v === 'r' ? '<span class="perm perm-read" title="View only"><svg><use href="#i-eye"/></svg></span>' : `<span class="text-[12.5px] muted">${{ coding: 'Coding only', post: 'Post only' }[v] || v}</span>`;
+    $('#matrix').innerHTML = `<thead><tr><th></th>${['owner', 'manager', 'biller', 'coder', 'client', 'admin'].map(r => `<th class="text-center">${ROLE_NAME[r]}</th>`).join('')}</tr></thead><tbody>${caps.map(([l, vs]) => `<tr><td class="text-[13px]">${l}</td>${vs.map(v => `<td class="text-center">${cell(v)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  }
+
+  function editDrawer(i) {
+    const u = i === 'new' ? { name: '', role: 'biller', title: '', practices: [], mfa: false } : L.USERS[+i];
+    window.CLAIMS.open(i === 'new' ? 'Invite someone' : 'Edit access', `<form id="drawerForm" data-user-form="${i}">
+      <div class="d-sec grid gap-3">
+        <label class="field">Name<input class="input" name="name" value="${esc(u.name)}" ${i === 'new' ? 'required' : 'readonly'} autocomplete="off"></label>
+        ${i === 'new' ? '<label class="field">Work email<input class="input" type="email" name="email" required autocomplete="off" placeholder="They get a sign-in link that expires in 24 hours"></label>' : ''}
+        <label class="field">Role<select class="select-in" name="role">${Object.entries(ROLE_NAME).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <div class="d-sec"><h4>Practices</h4><p class="text-[12.5px] faint mb-3">Owners, billing leads and admins see every practice. Practice users get exactly one.</p>
+        <div class="flex flex-col gap-2">${L.CLIENTS.map(c => `<label class="check-row"><input type="checkbox" name="p" value="${c.id}" ${u.practices === 'all' || u.practices.includes(c.id) ? 'checked' : ''}>${c.name}</label>`).join('')}</div></div>
+      <p class="text-[12px] faint flex items-center gap-1.5"><svg width="12" height="12"><use href="#i-shield"/></svg>Access changes take effect at their next sign-in and are recorded in the audit log.</p></form>`,
+      { foot: `<button class="btn btn-primary ml-auto" type="submit" form="drawerForm">${i === 'new' ? 'Send invite' : 'Save access'}</button>` });
+  }
+
+  function renderOnboarding() {
+    const o = L.ONBOARDING, done = o.steps.filter(s => s.done).length;
+    if (state.tab === 'onboarding') $('#summary').innerHTML = `<b style="color: var(--ink)">${o.name}</b> starts ${o.start}. ${done} of ${o.steps.length} setup steps are done.`;
+    const act = { 'Payer enrollments': ['Open credentialing', 'href="denials.html#credentialing"'], 'Fee schedule': ['Upload fee schedule', 'data-step="fee"'], 'Data import': ['Map the import', 'data-tab="imports"'], 'Client portal users': ['Invite practice manager', 'data-edit="new"'] };
+    $('#onboarding').innerHTML = `<div class="flex flex-wrap items-center gap-3"><h2 class="sec-title">${o.name}</h2><span class="text-[12.5px] faint">${o.spec}, ${o.pm}, ${o.fee}% of collections</span><span class="ml-auto num text-[13px] muted">${done} of ${o.steps.length}</span></div>
+      <div class="prog mt-3"><i style="transform: scaleX(${done / o.steps.length})"></i></div>
+      <ol class="mt-4">${o.steps.map((s, i) => `<li class="step-row"><span class="step-dot ${s.done ? 'done' : ''}">${s.done ? '<svg width="12" height="12"><use href="#i-check"/></svg>' : i + 1}</span><div><b class="text-[13.5px] font-semibold">${s.label}</b><p class="text-[12.5px] ${s.done ? 'faint' : 'muted'} mt-0.5">${s.note}</p></div>
+        <div>${!s.done && act[s.label] ? (act[s.label][1].startsWith('href') ? `<a class="btn btn-ghost btn-sm" ${act[s.label][1]}>${act[s.label][0]}</a>` : `<button class="btn btn-ghost btn-sm" ${act[s.label][1]}>${act[s.label][0]}</button>`) : ''}</div></li>`).join('')}</ol>`;
+  }
+
+  const TARGETS = ['Claim number', 'Patient account', 'Date of service', 'CPT code', 'Modifier', 'Billed amount', 'Payer', 'Rendering NPI', 'Patient balance', 'Skip this column'];
+  function renderImports() {
+    if (state.tab === 'imports') $('#summary').innerHTML = `${L.CLIENTS.filter(c => c.sync.ok).length} of ${L.CLIENTS.length} practice systems synced in the last hour. ${L.CLIENTS.some(c => !c.sync.ok) ? '<b style="color: var(--crit-ink)">Willow BH’s SimplePractice sync is failing.</b>' : ''}`;
+    $('#sources').innerHTML = L.CLIENTS.map(c => `<li class="flex items-center gap-3 px-5 sm:px-6 py-3 border-b text-[13px]" style="border-color: var(--line)"><span class="ring-sync" style="background: ${c.sync.ok ? 'var(--good)' : 'var(--crit)'}"></span><span class="min-w-0 flex-1"><b class="font-semibold">${c.short}</b><span class="block text-[12px] faint">${c.pm}, ${c.sync.ok ? `synced ${c.sync.ago} ago` : `failed, last good sync ${c.sync.ago} ago`}</span></span>${c.sync.ok ? '' : `<button class="btn btn-ghost btn-sm" data-resync="${c.id}"><svg width="14" height="14"><use href="#i-refresh"/></svg>Retry</button>`}</li>`).join('') +
+      `<li class="flex items-center gap-3 px-5 sm:px-6 py-3 text-[13px]"><span class="ring-sync" style="background: var(--good)"></span><span><b class="font-semibold">Clearinghouse remittances</b><span class="block text-[12px] faint">Nightly at 02:00, 1,284 ERAs last night</span></span></li>`;
+    const cols = L.IMPORT_COLS, unmapped = cols.filter(c => !c.to).length;
+    $('#mapping').innerHTML = `<thead><tr><th>Column in their file</th><th>Example</th><th></th><th>Ledgerline field</th></tr></thead><tbody>${cols.map((c, i) => `<tr><td class="claim-id" style="color: var(--ink)">${c.src}</td><td class="claim-id">${c.sample}</td><td class="map-arrow"><svg width="14" height="14"><use href="#i-chev"/></svg></td>
+        <td><label class="sr-only" for="map${i}">Field for ${c.src}</label><select class="fchip-select" id="map${i}" data-map="${i}" style="${c.to ? '' : 'border-color: var(--warn)'}"><option value="">Choose a field</option>${TARGETS.map(t => `<option ${c.to === t ? 'selected' : ''}>${t}</option>`).join('')}</select></td></tr>`).join('')}</tbody>`;
+    $('#mapNote').innerHTML = unmapped ? `<span style="color: var(--warn-ink)">${unmapped} column${unmapped === 1 ? '' : 's'} still need a field.</span>` : 'Every column is mapped.';
+  }
+
+  const KIND = { phi: /reveal|patient name|PHI/i, export: /download|export|printed/i, signin: /signed in|sign-in/i, access: /access|invite|moved|assigned/i };
+  function renderAudit() {
+    const kinds = [['all', 'Everything'], ['phi', 'Patient data'], ['export', 'Downloads'], ['signin', 'Sign-ins'], ['access', 'Access changes']];
+    $('#aKinds').innerHTML = kinds.map(([k, l]) => `<button role="tab" data-kind="${k}" aria-selected="${state.kind === k}">${l}</button>`).join('');
+    const xs = L.audit.slice().reverse().filter(a => (state.kind === 'all' || KIND[state.kind].test(a.what)) && (!state.aq || (a.who + ' ' + a.what).toLowerCase().includes(state.aq)));
+    if (state.tab === 'audit') $('#summary').innerHTML = `${L.audit.length} entries today. Every time someone sees patient details, downloads data or changes access, it is recorded here.`;
+    $('#audit').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Time</th><th>Who</th><th>What</th></tr></thead><tbody>${xs.map(a => `<tr><td class="pl-5 sm:pl-6 num muted text-[13px] w-24">Today ${a.t}</td><td class="text-[13px] font-medium whitespace-nowrap">${esc(a.who)}</td><td class="text-[13px] muted">${KIND.phi.test(a.what) ? chip('warn', 'eye', 'Patient data') + ' ' : ''}${esc(a.what)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No entries match.</td></tr>'}</tbody>`;
+  }
+
+  function render() {
+    $$('[data-tab]').forEach(b => b.getAttribute('role') === 'tab' && b.setAttribute('aria-selected', b.dataset.tab === state.tab));
+    $$('[data-view]').forEach(v => v.hidden = v.dataset.view !== state.tab);
+    renderUsers(); renderOnboarding(); renderImports(); renderAudit();
+  }
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-tab]'); if (t) { state.tab = t.dataset.tab; history.replaceState(null, '', '#' + state.tab); return render(); }
+    const ed = e.target.closest('[data-edit]'); if (ed) return editDrawer(ed.dataset.edit);
+    const rm = e.target.closest('[data-remind]'); if (rm) { const u = L.USERS[+rm.dataset.remind]; L.logAudit(me.name, `Sent two-step sign-in reminder to ${u.name}`); return toast(`Reminder sent to ${u.name}`); }
+    const k = e.target.closest('[data-kind]'); if (k) { state.kind = k.dataset.kind; return render(); }
+    const rs = e.target.closest('[data-resync]'); if (rs) { const c = L.CLIENTS.find(x => x.id === rs.dataset.resync); c.sync = { ok: true, ago: 'just now' }; L.logAudit(me.name, `Retried ${c.pm} sync for ${c.short}`); toast(`${c.short} synced. 38 new charges imported.`); return render(); }
+    if (e.target.closest('[data-step="fee"]')) { const s = L.ONBOARDING.steps.find(x => x.label === 'Fee schedule'); s.done = true; s.note = 'Uploaded riverside_fees_2026.csv, 212 codes'; L.logAudit(me.name, 'Uploaded the Riverside Urgent Care fee schedule'); toast('Fee schedule uploaded: 212 codes'); return render(); }
+    if (e.target.closest('[data-new-practice]')) return window.CLAIMS.open('Add a practice', `<form id="drawerForm" data-practice-form><div class="d-sec grid gap-3">
+        <label class="field">Practice name<input class="input" name="name" required autocomplete="off"></label>
+        <label class="field">Specialty<input class="input" name="spec" autocomplete="off"></label>
+        <label class="field">Practice management system<select class="select-in" name="pm">${['athenaOne', 'eClinicalWorks', 'ModMed', 'Office Ally', 'SimplePractice', 'WebPT', 'Other (file upload)'].map(x => `<option>${x}</option>`).join('')}</select></label>
+        <div class="grid grid-cols-2 gap-3"><label class="field">Tax ID<input class="input num" name="tin" placeholder="12-3456789" autocomplete="off"></label><label class="field">Group NPI<input class="input num" name="npi" inputmode="numeric" autocomplete="off"></label></div>
+        <div class="grid grid-cols-2 gap-3"><label class="field">Fee, % of collections<input class="input num" name="fee" value="6.0" inputmode="decimal"></label><label class="field">Go-live date<input class="input" type="date" name="start" value="2026-12-01"></label></div>
+        <label class="check-row"><input type="checkbox" name="baa" required>The agreement and BAA are signed</label></div></form>`, { foot: '<button class="btn btn-primary ml-auto" type="submit" form="drawerForm">Start onboarding</button>' });
+    if (e.target.closest('#saveMap')) { L.logAudit(me.name, 'Saved the Riverside Urgent Care import mapping'); return toast(L.IMPORT_COLS.some(c => !c.to) ? 'Mapping saved. Unmapped columns are skipped on import.' : 'Mapping saved'); }
+    if (e.target.closest('#testImport')) { const miss = L.IMPORT_COLS.filter(c => !c.to).length; return toast(`Test import: 1,412 rows read, 1,398 ready, 14 missing a payer${miss ? `, ${miss} column skipped` : ''}`); }
+    if (e.target.closest('#aDl')) { download('audit-log.csv', [['Time', 'Who', 'What'], ...L.audit.map(a => [a.t, a.who, a.what])]); L.logAudit(me.name, 'Downloaded the audit log'); toast('Audit log downloaded'); render(); }
+  });
+  document.addEventListener('change', e => {
+    const m = e.target.closest('[data-map]'); if (m) { const c = L.IMPORT_COLS[+m.dataset.map]; c.to = m.value || null; if (c.to === 'Skip this column') c.to = 'Skip this column'; renderImports(); }
+  });
+  $('#aq').addEventListener('input', e => { state.aq = e.target.value.trim().toLowerCase(); renderAudit(); });
+  document.addEventListener('submit', e => {
+    const uf = e.target.closest('[data-user-form]'), pf = e.target.closest('[data-practice-form]');
+    if (!uf && !pf) return; e.preventDefault(); const fd = new FormData(e.target);
+    if (pf) { L.logAudit(me.name, `Started onboarding ${fd.get('name')}`); window.CLAIMS.close(); return toast(`${fd.get('name')} added. Next: providers and payer enrollments.`); }
+    const i = uf.dataset.userForm, role = fd.get('role'), ps = fd.getAll('p');
+    if (role === 'client' && ps.length !== 1) return toast('A practice user needs exactly one practice');
+    const practices = ['owner', 'manager', 'admin'].includes(role) ? 'all' : ps;
+    if (i === 'new') { L.USERS.push({ name: fd.get('name'), role, title: ROLE_NAME[role], practices, mfa: false, last: 'Invited, not signed in' }); L.logAudit(me.name, `Invited ${fd.get('name')} as ${ROLE_NAME[role].toLowerCase()}`); toast(`Invite sent to ${fd.get('email')}`); }
+    else { const u = L.USERS[+i]; u.role = role; u.practices = practices; L.logAudit(me.name, `Changed access for ${u.name}: ${ROLE_NAME[role].toLowerCase()}, ${practices === 'all' ? 'all practices' : practices.map(short).join(', ')}`); toast(`Access saved for ${u.name}`); }
+    window.CLAIMS.close(); render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

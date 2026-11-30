@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline Denials</title>
+<meta name="description" content="Denial patterns by reason code, payer, CPT and provider, with aging, filing deadlines, credentialing gaps and coding review.">
+<script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/glass.css">
+</head>
+<body data-page="denials">
+<div class="canvas-bg" aria-hidden="true"></div>
+<script src="assets/icons.js"></script>
+
+<div class="page">
+  <header id="appbar" class="no-print"></header>
+
+  <section class="mt-9 flex flex-wrap items-end gap-5">
+    <div class="min-w-0">
+      <span class="scope-note" id="scopeNote"></span>
+      <h1 class="page-title font-display mt-3">Denials</h1>
+      <p class="muted mt-3 text-[15px] max-w-[70ch] leading-[1.6]" id="summary"></p>
+    </div>
+    <div class="ml-auto flex flex-wrap items-center gap-2">
+      <label class="sr-only" for="fClient">Practice</label><select id="fClient" class="fchip-select"></select>
+      <div class="seg" role="tablist" aria-label="Period">
+        <button role="tab" data-period="1">October</button>
+        <button role="tab" data-period="3">3 months</button>
+        <button role="tab" data-period="6" aria-selected="true">6 months</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="tabs-line mt-7" role="tablist" aria-label="Views" id="tabs"></div>
+
+  <!-- Patterns -->
+  <section data-view="patterns" class="mt-6">
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3" id="kpis"></div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 mt-5 items-start">
+      <div class="card xl:col-span-7 p-5 sm:p-6 min-w-0">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="sec-title">Where denials come from</h2>
+          <div class="seg ml-auto" role="tablist" aria-label="Group denials by" id="dims"></div>
+        </div>
+        <div class="tbl-wrap mt-4"><table class="tbl min-w-[560px]" id="rank"></table></div>
+      </div>
+      <div class="xl:col-span-5 flex flex-col gap-4 min-w-0">
+        <h2 class="sec-title px-1">Fix at the source</h2>
+        <div class="flex flex-col gap-3" id="insights"></div>
+      </div>
+    </div>
+
+    <div class="card p-5 sm:p-6 mt-5 min-w-0">
+      <div class="flex flex-wrap items-baseline gap-3">
+        <h2 class="sec-title" id="heatTitle"></h2>
+        <p class="text-[12.5px] faint">Darker means more denied dollars. Select a cell to see those claims.</p>
+      </div>
+      <div class="tbl-wrap mt-4"><table class="heat min-w-[720px]" id="heat"></table></div>
+    </div>
+  </section>
+
+  <!-- Aging -->
+  <section data-view="aging" class="mt-6" hidden>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3" id="buckets"></div>
+    <div class="card mt-5 overflow-hidden">
+      <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
+        <div><h2 class="sec-title" id="agedTitle"></h2><p class="text-[12.5px] faint mt-0.5">Oldest first. Escalate a claim to move it to the billing lead’s list and the payer rep call sheet.</p></div>
+        <label class="check-row ml-auto py-2"><input type="checkbox" id="onlyStale">Not touched in 14+ days</label>
+      </div>
+      <div class="tbl-wrap"><table class="tbl min-w-[860px]" id="aged"></table></div>
+    </div>
+  </section>
+
+  <!-- Filing deadlines -->
+  <section data-view="filing" class="mt-6" hidden>
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div class="card xl:col-span-8 overflow-hidden min-w-0">
+        <div class="px-5 sm:px-6 pt-5 pb-4 border-b" style="border-color: var(--line)"><h2 class="sec-title">Claims that expire if not sent</h2><p class="text-[12.5px] faint mt-0.5">After a payer’s filing limit, the claim cannot be paid or billed to the patient.</p></div>
+        <div id="filingWeeks"></div>
+      </div>
+      <div class="card xl:col-span-4 p-5 sm:p-6">
+        <h2 class="sec-title">Filing limits by payer</h2>
+        <p class="text-[12.5px] faint mt-0.5">Days from the date of service. Appeal windows start at the denial date.</p>
+        <table class="tbl mt-4"><thead><tr><th>Payer</th><th class="r">Filing</th><th class="r">Appeal</th></tr></thead><tbody id="limits"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Credentialing -->
+  <section data-view="credentialing" class="mt-6" hidden>
+    <p class="text-[13.5px] muted max-w-[70ch] leading-[1.6]">Claims for a provider who is not enrolled with the payer are denied (CO-B7) no matter how clean they are. Hold them until enrollment is approved, then send them all at once.</p>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5" id="cred"></div>
+  </section>
+
+  <!-- Coding review -->
+  <section data-view="coding" class="mt-6" hidden>
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div class="card xl:col-span-8 overflow-hidden min-w-0">
+        <div class="px-5 sm:px-6 pt-5 pb-4 border-b flex flex-wrap items-center gap-3" style="border-color: var(--line)">
+          <div><h2 class="sec-title">Coding denials to review</h2><p class="text-[12.5px] faint mt-0.5">Bundling, modifier and medical necessity denials. Fix the code, or ask the practice for documentation.</p></div>
+        </div>
+        <div class="tbl-wrap"><table class="tbl min-w-[720px]" id="coding"></table></div>
+      </div>
+      <div class="xl:col-span-4 flex flex-col gap-5 min-w-0">
+        <div class="card p-5 sm:p-6"><h2 class="sec-title">Most denied codes</h2><p class="text-[12.5px] faint mt-0.5">Coding denials, last 6 months</p><div class="flex flex-col gap-3 mt-4" id="codeTop"></div></div>
+        <div class="card p-5 sm:p-6"><h2 class="sec-title">Requests sent to practices</h2><ul class="flex flex-col gap-2 mt-4" id="sentReqs"></ul></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
+<script src="assets/claims.js"></script>
+<script>
+(() => {
+  const L = window.LEDGER, R = window.ROLES, me = R.me;
+  const { $, $$, moneyFull, money, moneyK, pct, esc, chip, dayStr } = window.UI;
+  const { deadlineChip } = window.CLAIMS;
+  R.mountAppBar('denials');
+
+  const TABS = [
+    ['patterns', 'Patterns', ['owner', 'manager', 'biller', 'coder']],
+    ['aging', 'Aging and escalation', ['owner', 'manager', 'biller']],
+    ['filing', 'Filing deadlines', ['owner', 'manager', 'biller']],
+    ['credentialing', 'Credentialing gaps', ['owner', 'manager', 'biller']],
+    ['coding', 'Coding review', ['owner', 'manager', 'coder']],
+  ].filter(t => t[2].includes(me.role));
+  const params = new URLSearchParams(location.search);
+  const state = {
+    tab: TABS.some(t => t[0] === (params.get('tab') || location.hash.slice(1))) ? (params.get('tab') || location.hash.slice(1)) : 'patterns',
+    period: 6, dim: 'reason', client: R.scopeIds.includes(params.get('client')) ? params.get('client') : 'all', bucket: 3, stale: false,
+  };
+
+  $('#tabs').innerHTML = TABS.map(([k, l]) => `<button role="tab" data-tab="${k}">${l}</button>`).join('');
+  const sc = R.scope();
+  $('#fClient').innerHTML = (sc.length > 1 ? '<option value="all">All your practices</option>' : '') + sc.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  $('#fClient').value = sc.length > 1 ? state.client : sc[0].id;
+  $('#scopeNote').innerHTML = `<svg><use href="#i-lock"/></svg>${sc.length === L.CLIENTS.length ? 'All 7 practices' : `${sc.map(c => c.short).join(', ')} only`}`;
+
+  const inClient = x => R.inScope(x) && (state.client === 'all' || x.client.id === state.client);
+  const MONTH = i => L.MONTHS[i];
+  const log = () => L.DENIAL_LOG.filter(d => inClient(d) && d.m >= 12 - state.period);
+  const DIMS = {
+    reason: { label: 'Reason code', key: d => d.reason.k, name: d => `${d.reason.label}`, sub: d => `${d.reason.code}, fixed by ${d.reason.owner.toLowerCase()}` },
+    payer: { label: 'Payer', key: d => d.payer.n, name: d => d.payer.n, sub: d => `${d.payer.appeal}-day appeal window` },
+    cpt: { label: 'CPT', key: d => d.cpt, name: d => `CPT ${d.cpt}`, sub: d => d.client.spec },
+    provider: { label: 'Provider', key: d => d.provider, name: d => d.provider, sub: d => d.client.short },
+    practice: { label: 'Practice', key: d => d.client.id, name: d => d.client.name, sub: d => d.client.pm },
+  };
+  if (sc.length === 1) delete DIMS.practice;
+
+  const group = (list, keyFn) => {
+    const m = new Map();
+    list.forEach(d => { const k = keyFn(d); if (!m.has(k)) m.set(k, { k, first: d, n: 0, amt: 0, open: 0, won: 0, closed: 0, byM: Array(12).fill(0) }); const g = m.get(k); g.n++; g.amt += d.amt; g.byM[d.m]++; if (d.status === 'open') g.open += d.amt; if (d.status === 'overturned' || d.status === 'corrected') g.won++; if (d.status !== 'open' && d.status !== 'appealed') g.closed++; });
+    return [...m.values()].sort((a, b) => b.amt - a.amt);
+  };
+  const spark = g => { const from = 12 - state.period, vals = g.byM.slice(from), max = Math.max(...vals, 1), w = 8, gap = 3; return `<svg width="${vals.length * (w + gap)}" height="26" aria-hidden="true">${vals.map((v, i) => `<rect x="${i * (w + gap)}" y="${26 - Math.max(2, v / max * 26)}" width="${w}" height="${Math.max(2, v / max * 26)}" rx="2" style="fill: ${i === vals.length - 1 ? 'var(--hl)' : 'var(--seq1)'}; opacity: ${i === vals.length - 1 ? 1 : .55}"/>`).join('')}</svg>`; };
+
+  function renderPatterns() {
+    const list = log();
+    const cl = sc.filter(c => state.client === 'all' || c.id === state.client);
+    const claims = cl.reduce((a, c) => a + c.months.slice(12 - state.period).reduce((x, m) => x + m.claims, 0), 0);
+    const amt = list.reduce((a, d) => a + d.amt, 0), open = list.filter(d => d.status === 'open'), closed = list.filter(d => !['open', 'appealed'].includes(d.status)), won = closed.filter(d => d.status === 'overturned' || d.status === 'corrected');
+    const label = state.period === 1 ? 'in October' : `over ${state.period} months`;
+    $('#summary').innerHTML = `<b class="num" style="color: var(--ink)">${list.length.toLocaleString()}</b> claims denied ${label}, worth <b class="num" style="color: var(--ink)">${moneyFull(amt)}</b>. <b class="num" style="color: var(--ink)">${moneyFull(open.reduce((a, d) => a + d.amt, 0))}</b> has not been worked yet.`;
+    const k = (l, v, s) => `<div class="stat"><span>${l}</span><b class="num">${v}</b>${s ? `<span class="block mt-1 text-[12px] faint">${s}</span>` : ''}</div>`;
+    $('#kpis').innerHTML = k('Denied claims', list.length.toLocaleString(), label) + k('Denied dollars', money(amt), 'billed amount') + k('Denial rate', pct(list.length / Math.max(claims, 1)), 'target under 5%') + k('Won back', pct(won.length / Math.max(closed.length, 1), 0), 'of closed denials') + k('Not yet worked', money(open.reduce((a, d) => a + d.amt, 0)), `${open.length} claims`);
+
+    $('#dims').innerHTML = Object.entries(DIMS).map(([k, d]) => `<button role="tab" data-dim="${k}" aria-selected="${k === state.dim}">${d.label}</button>`).join('');
+    const D = DIMS[state.dim], groups = group(list, D.key).slice(0, 9), max = groups[0]?.amt || 1;
+    $('#rank').innerHTML = `<thead><tr><th>${D.label}</th><th class="r">Claims</th><th class="r">Denied</th><th>Share</th><th>By month</th></tr></thead><tbody>${groups.map(g => `<tr class="expandable" tabindex="0" data-cell="${esc(state.dim)}|${esc(g.k)}|" aria-label="Show ${esc(D.name(g.first))} denials">
+        <td><div class="font-medium">${esc(D.name(g.first))}</div><div class="text-[12px] faint">${esc(D.sub(g.first))}</div></td>
+        <td class="r num">${g.n}</td><td class="r num font-semibold">${moneyFull(g.amt)}</td>
+        <td><div class="flex items-center gap-2"><div class="mini-bar w-24"><i style="display:block;height:100%;width:${g.amt / max * 100}%;background:var(--hl);border-radius:99px"></i></div><span class="num text-[12px] faint">${pct(g.amt / Math.max(amt, 1), 0)}</span></div></td>
+        <td>${spark(g)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No denials in this period.</td></tr>'}</tbody>`;
+
+    // Heatmap: chosen dimension down the side, reason code (or payer) across the top
+    const colDim = state.dim !== 'reason' ? 'reason' : DIMS.practice ? 'practice' : 'payer', C = { ...DIMS, practice: { label: 'Practice', key: d => d.client.id, name: d => d.client.short } }[colDim];
+    const cols = group(list, C.key).slice(0, 8);
+    $('#heatTitle').textContent = `${D.label} by ${C.label.toLowerCase()}`;
+    const cellMax = Math.max(1, ...groups.flatMap(g => cols.map(c => list.filter(d => D.key(d) === g.k && C.key(d) === c.k).reduce((a, d) => a + d.amt, 0))));
+    $('#heat').innerHTML = `<thead><tr><th></th>${cols.map(c => `<th>${esc(colDim === 'reason' ? c.first.reason.code : C.name(c.first))}</th>`).join('')}</tr></thead><tbody>${groups.map(g => `<tr><th>${esc(D.name(g.first))}</th>${cols.map(c => {
+        const hits = list.filter(d => D.key(d) === g.k && C.key(d) === c.k), v = hits.reduce((a, d) => a + d.amt, 0), t = v / cellMax;
+        return hits.length ? `<td class="cell" tabindex="0" data-cell="${esc(state.dim)}|${esc(g.k)}|${esc(colDim)}:${esc(c.k)}" style="background: color-mix(in oklab, var(--hl) ${Math.round(8 + t * 82)}%, transparent); color: ${t > .45 ? '#fff' : 'var(--ink)'}" aria-label="${esc(D.name(g.first))}, ${esc(C.name(c.first))}: ${hits.length} claims, ${moneyFull(v)}">${hits.length}</td>` : '<td class="cell zero">·</td>';
+      }).join('')}</tr>`).join('')}</tbody>`;
+
+    // Root-cause insights from the strongest patterns
+    const seenR = new Set(), seenC = new Set();
+    const combos = group(list, d => `${d.client.id}|${d.reason.k}|${d.payer.n}`).filter(g => g.n >= 4)
+      .filter(g => { const r = g.first.reason.k, c = g.first.client.id; if (seenR.has(r) || seenC.has(c)) return false; seenR.add(r); seenC.add(c); return true; }).slice(0, 3);
+    const FIX = {
+      auth: 'Turn on the pre-submission authorization check for this payer, so claims without an auth number are held before they are sent.',
+      nec: 'Send the coder the top CPT and diagnosis pairs. Most of these need the payer’s coverage policy criteria documented in the note.',
+      elig: 'Run eligibility two days before each visit, not at check-in, so the front desk can collect updated insurance.',
+      code: 'Review the NCCI pairs with the coder. If the services are distinct, a modifier rule in the scrubber prevents the denial.',
+      mod: 'Add a scrubber rule for this CPT and payer, and share a one-page modifier guide with the providers.',
+      info: 'Add the missing field to the claim scrubber so it is caught before the claim is sent.',
+      cred: 'Hold new claims for this provider until enrollment is approved, then send them all with proof of the effective date.',
+      tf: 'These were sent too late. Check the charge lag at this practice: notes are being signed late.',
+    };
+    $('#insights').innerHTML = combos.map(g => {
+      const d = g.first, last = g.byM[11], prev = (g.byM[8] + g.byM[9] + g.byM[10]) / 3;
+      return `<div class="pattern-card">
+        <div class="flex flex-wrap items-center gap-2">${chip(d.reason.group === 'coding' ? 'warn' : d.reason.group === 'cred' ? 'crit' : 'neutral', 'spark', esc(L.GROUPS[d.reason.group]))}<span class="ml-auto num text-[13px] font-semibold">${moneyFull(g.amt)}</span></div>
+        <p class="text-[14px] font-semibold mt-3 leading-snug">${d.client.short}: ${g.n} ${d.reason.label.toLowerCase()} denials from ${d.payer.n} (${d.reason.code})</p>
+        ${prev && state.period > 1 ? `<p class="text-[12.5px] faint mt-1">${last > prev * 1.1 ? `Rising: ${last} in October against ${prev.toFixed(0)} a month before` : `Steady at about ${prev.toFixed(0)} a month`}</p>` : ''}
+        <p class="text-[13px] muted mt-2 leading-[1.55]">${FIX[d.reason.k]}</p>
+        <button class="btn btn-ghost btn-sm mt-3" data-cell="practice|${d.client.id}|reason:${d.reason.k}|payer:${esc(d.payer.n)}">See the ${g.n} claims</button>
+      </div>`;
+    }).join('') || '<div class="pattern-card text-[13px] faint">No repeat patterns in this period.</div>';
+  }
+
+  // Drill-down: list of denials for a pattern
+  function drill(spec) {
+    const [dim, key, ...filters] = spec.split('|').filter(Boolean);
+    const DD = { ...DIMS, practice: { label: 'Practice', key: d => d.client.id, name: d => d.client.name } };
+    let list = log().filter(d => DD[dim].key(d) === key);
+    filters.forEach(f => { const [fd, fk] = f.split(':'); list = list.filter(d => DD[fd].key(d) === fk); });
+    list.sort((a, b) => (a.status === 'open') === (b.status === 'open') ? b.amt - a.amt : a.status === 'open' ? -1 : 1);
+    const STATUS = { open: chip('serious', 'alert', 'Not worked'), appealed: chip('neutral', 'send', 'Appealed'), overturned: chip('good', 'check', 'Overturned'), corrected: chip('good', 'refresh', 'Corrected'), 'written-off': chip('neutral', 'x', 'Written off') };
+    const title = filters.length ? `${list[0]?.client.short || ''} ${list[0]?.reason.code || ''} denials` : `${DD[dim].name(list[0] || { reason: {}, payer: {}, client: {} })}`;
+    window.CLAIMS.open(title, `<div class="d-sec"><div class="stat-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))"><div class="stat"><span>Claims</span><b class="num">${list.length}</b></div><div class="stat"><span>Denied</span><b class="num">${moneyK(list.reduce((a, d) => a + d.amt, 0))}</b></div><div class="stat"><span>Not worked</span><b class="num">${list.filter(d => d.status === 'open').length}</b></div></div></div>
+      <div class="d-sec"><table class="tbl"><thead><tr><th>Denied</th><th>Detail</th><th class="r">Billed</th><th>Status</th></tr></thead><tbody>${list.slice(0, 60).map(d => `<tr><td class="num muted text-[12.5px]">${MONTH(d.m)}</td><td><div class="text-[13px] font-medium">${d.client.short}, ${d.payer.n}</div><div class="claim-id">${d.reason.code} · CPT ${d.cpt} · ${esc(d.provider)}</div></td><td class="r num">${moneyFull(d.amt)}</td><td>${STATUS[d.status]}</td></tr>`).join('')}</tbody></table>${list.length > 60 ? `<p class="text-[12.5px] faint mt-3">Showing the first 60 of ${list.length}. Download the list for the rest.</p>` : ''}</div>`,
+      { wide: true, foot: `<button class="btn btn-ghost" id="dlDrill"><svg width="15" height="15"><use href="#i-download"/></svg>Download list</button>${R.me.role !== 'coder' ? '<a class="btn btn-primary ml-auto" href="queue.html?tab=denials">Work them in the queue</a>' : ''}` });
+    $('#dlDrill').onclick = () => { window.UI.download('denials.csv', [['Month', 'Practice', 'Payer', 'Reason', 'CPT', 'Provider', 'Billed', 'Status'], ...list.map(d => [MONTH(d.m), d.client.name, d.payer.n, d.reason.code, d.cpt, d.provider, d.amt, d.status])]); L.logAudit(me.name, `Downloaded ${list.length} denials (no patient details)`); window.UI.toast(`Downloaded ${list.length} denials, without patient details`); };
+  }
+
+  // ---------- Aging ----------
+  const BUCKETS = [['0–30 days', 0, 30], ['31–60 days', 31, 60], ['61–90 days', 61, 90], ['91–120 days', 91, 120], ['120+ days', 121, 9999]];
+  function renderAging() {
+    const all = L.AGED.filter(inClient), total = all.reduce((a, x) => a + x.amt, 0);
+    $('#buckets').innerHTML = BUCKETS.map(([l, a, b], i) => { const xs = all.filter(x => x.age >= a && x.age <= b), v = xs.reduce((s, x) => s + x.amt, 0);
+      return `<button class="bucket" data-bucket="${i}" aria-pressed="${state.bucket === i}"><span class="text-[12.5px] faint">${l}</span><b class="block num text-[22px] font-semibold mt-1" style="${i >= 3 ? 'color: var(--crit-ink)' : ''}">${money(v)}</b><span class="text-[12px] faint">${xs.length} claims, ${pct(v / Math.max(total, 1), 0)}</span><div class="bucket-bar"><i style="width:${v / Math.max(total, 1) * 100}%; background: ${['var(--seq1)', 'var(--seq2)', 'var(--seq3)', 'var(--serious)', 'var(--crit)'][i]}"></i></div></button>`; }).join('');
+    const [l, a, b] = BUCKETS[state.bucket];
+    let xs = all.filter(x => x.age >= a && x.age <= b && (!state.stale || x.lastTouch >= 14)).sort((x, y) => y.age - x.age);
+    $('#agedTitle').textContent = `Unpaid ${l}: ${xs.length} claims, ${moneyFull(xs.reduce((s, x) => s + x.amt, 0))}`;
+    const canEsc = me.role !== 'coder';
+    $('#aged').innerHTML = `<thead><tr><th>Claim</th><th>Practice / payer</th><th class="r">Billed</th><th class="r">Age</th><th>Status</th><th>Last worked</th><th>Owner</th><th class="pr-5"></th></tr></thead><tbody>${xs.slice(0, 40).map(x => `<tr>
+        <td class="claim-id">${x.claim}</td><td><div class="font-medium">${x.client.short}</div><div class="text-[12px] faint">${x.payer.n}</div></td>
+        <td class="r num">${moneyFull(x.amt)}</td><td class="r num ${x.age > 120 ? '' : 'muted'}" style="${x.age > 120 ? 'color: var(--crit-ink); font-weight: 600' : ''}">${x.age}d</td>
+        <td class="text-[13px]">${x.status}</td><td class="num text-[13px] ${x.lastTouch >= 14 ? '' : 'muted'}" style="${x.lastTouch >= 14 ? 'color: var(--serious-ink)' : ''}">${x.lastTouch} days ago</td>
+        <td class="text-[12.5px] muted">${x.escalated ? '<b style="color: var(--ink)">Dana Reyes</b>' : x.owner.split(' ')[0]}</td>
+        <td class="pr-5 r">${x.escalated ? '<span class="state-pill"><svg><use href="#i-arrow-up"/></svg>Escalated</span>' : canEsc && x.age > 60 ? `<button class="btn btn-ghost btn-sm" data-escalate="${x.id}">Escalate</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Nothing in this bucket. Pick another age range above.</td></tr>'}</tbody>`;
+  }
+
+  // ---------- Filing deadlines ----------
+  function renderFiling() {
+    const xs = L.QUEUE.filing.filter(inClient).sort((a, b) => a.daysLeft - b.daysLeft);
+    const weeks = [['This week', 0, 7], ['Next week', 8, 14], ['In 15 to 30 days', 15, 30], ['Later', 31, 999]];
+    $('#filingWeeks').innerHTML = weeks.map(([l, a, b]) => { const w = xs.filter(q => q.daysLeft >= a && q.daysLeft <= b); if (!w.length) return '';
+      return `<div class="px-5 sm:px-6 pt-4 pb-1 flex items-baseline gap-2"><b class="text-[13px]">${l}</b><span class="text-[12.5px] faint">${w.length} claims, ${moneyFull(w.reduce((s, q) => s + q.amt, 0))}</span></div>
+        <ul>${w.map(q => `<li class="day-row day-row-date" tabindex="0" data-open="${q.id}"><span class="num text-[12.5px] muted">${dayStr(q.daysLeft).replace(/, \d{4}$/, '')}</span>
+          <div class="min-w-0"><b class="text-[13.5px] font-semibold">${q.status}</b><div class="text-[12.5px] faint truncate">${q.client.short}, ${q.payer.n} (${q.payer.tf}-day limit) <span class="claim-id">${q.claim}</span></div></div>
+          <div class="flex items-center gap-3"><span class="num text-[13px] font-semibold">${moneyFull(q.amt)}</span>${q.state !== 'open' ? window.CLAIMS.statePill(q) : deadlineChip(q.daysLeft)}</div></li>`).join('')}</ul>`; }).join('') || '<p class="empty">No claims are close to a filing limit.</p>';
+    $('#limits').innerHTML = L.PAYERS.slice().sort((a, b) => a.tf - b.tf).map(p => `<tr><td>${p.n}</td><td class="r num">${p.tf} days</td><td class="r num muted">${p.appeal} days</td></tr>`).join('');
+  }
+
+  // ---------- Credentialing ----------
+  function renderCred() {
+    const xs = L.CRED.filter(inClient);
+    const tone = s => s === 'Not enrolled' ? 'crit' : s === 'Revalidation due' ? 'warn' : 'neutral';
+    $('#cred').innerHTML = xs.map((cr, i) => `<div class="card p-5">
+        <div class="flex flex-wrap items-center gap-2">${chip(tone(cr.status), cr.status === 'Not enrolled' ? 'alert' : 'hourglass', cr.status)}<span class="text-[12.5px] faint ml-auto">${cr.status === 'Revalidation due' ? 'Lapses' : 'Since'} ${cr.since}</span></div>
+        <p class="text-[16px] font-semibold mt-3">${cr.provider} with ${cr.payer}</p><p class="text-[12.5px] faint">${cr.client.name}</p>
+        <p class="text-[13px] muted mt-3 leading-[1.55]">${cr.note}</p>
+        ${cr.denied ? `<div class="stat-grid mt-4"><div class="stat"><span>Denied so far</span><b class="num">${cr.denied}</b></div><div class="stat"><span>Billed</span><b class="num">${moneyFull(cr.deniedAmt)}</b></div></div>` : ''}
+        ${me.role !== 'coder' ? `<div class="flex flex-wrap gap-2 mt-4"><button class="btn ${cr.held ? 'btn-ghost' : 'btn-primary'} btn-sm" data-hold="${i}">${cr.held ? 'Release held claims' : 'Hold new claims'}</button><button class="btn btn-ghost btn-sm" data-enrolled="${i}">Mark enrolled</button></div>` : ''}
+      </div>`).join('') || '<p class="empty card">No enrollment gaps for these practices.</p>';
+  }
+
+  // ---------- Coding review ----------
+  function renderCoding() {
+    const xs = L.QUEUE.denials.filter(q => inClient(q) && ['nec', 'code'].includes(q.reason.k)).sort((a, b) => a.daysLeft - b.daysLeft);
+    $('#coding').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Claim</th><th>Practice / provider</th><th>Denial</th><th class="r">Billed</th><th>Appeal window</th><th class="pr-5"></th></tr></thead><tbody>${xs.map(q => `<tr class="expandable" tabindex="0" data-open="${q.id}">
+        <td class="pl-5 sm:pl-6"><span class="claim-id">${q.claim}</span><div class="text-[12px] faint">${q.payer.n}</div></td><td><div class="font-medium">${q.client.short}</div><div class="text-[12px] faint">${q.provider}</div></td>
+        <td><div class="font-medium">${q.reason.k === 'code' ? 'Bundled service' : 'Medical necessity'}</div><div class="claim-id">${q.reason.code} · CPT ${q.cpt} · ${q.icd}</div></td>
+        <td class="r num">${moneyFull(q.amt)}</td>
+        <td>${q.activity.some(a => a.what.startsWith('Asked')) ? '<span class="state-pill"><svg><use href="#i-send"/></svg>Asked practice</span>' : deadlineChip(q.daysLeft)}</td>
+        <td class="pr-5 r"><button class="btn btn-ghost btn-sm" data-claim-act="flag" data-id="${q.id}">Ask practice</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No coding denials for these practices.</td></tr>'}</tbody>`;
+    const coding = L.DENIAL_LOG.filter(d => inClient(d) && d.reason.group === 'coding');
+    const top = group(coding, d => `${d.cpt}|${d.reason.k}`).sort((a, b) => b.n - a.n).slice(0, 5), max = top[0]?.n || 1;
+    $('#codeTop').innerHTML = top.map(g => `<div><div class="flex items-baseline gap-2 text-[13px]"><b class="font-semibold">CPT ${g.first.cpt}</b><span class="faint">${g.first.reason.label.toLowerCase()}</span><span class="ml-auto num">${g.n}</span></div><div class="mini-bar mt-1.5"><i style="display:block;height:100%;width:${g.n / max * 100}%;background:var(--warn);border-radius:99px"></i></div></div>`).join('');
+    const reqs = L.REQUESTS.filter(r => inClient(r) && (r.from === me.name || r.kind === 'Clinical documentation')).slice(0, 6);
+    $('#sentReqs').innerHTML = reqs.map(r => `<li class="flex items-start gap-3 text-[13px]"><span class="ring ${r.status === 'open' ? 'ring-warn' : 'ring-good'} mt-[5px]"></span><span class="min-w-0"><b class="font-semibold">${r.client.short}</b> <span class="claim-id">${r.claim}</span><span class="block text-[12px] faint">${r.kind}, ${r.status === 'open' ? `asked ${r.askedAgo > 1 ? r.askedAgo + ' days ago' : r.askedAgo === 1 ? 'yesterday' : 'today'}` : 'answered'}</span></span></li>`).join('') || '<li class="text-[13px] faint">No requests yet.</li>';
+  }
+
+  function render() {
+    $$('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === state.tab));
+    $$('[data-view]').forEach(v => v.hidden = v.dataset.view !== state.tab);
+    $$('[data-period]').forEach(b => b.setAttribute('aria-selected', +b.dataset.period === state.period));
+    renderPatterns();
+    ({ aging: renderAging, filing: renderFiling, credentialing: renderCred, coding: renderCoding })[state.tab]?.();
+  }
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-tab]'); if (t) { state.tab = t.dataset.tab; history.replaceState(null, '', '#' + state.tab); return render(); }
+    const p = e.target.closest('[data-period]'); if (p) { state.period = +p.dataset.period; return render(); }
+    const d = e.target.closest('[data-dim]'); if (d) { state.dim = d.dataset.dim; return render(); }
+    const bk = e.target.closest('[data-bucket]'); if (bk) { state.bucket = +bk.dataset.bucket; return render(); }
+    const es = e.target.closest('[data-escalate]'); if (es) { const x = L.AGED.find(a => a.id === es.dataset.escalate); x.escalated = true; L.saveEscalations(); L.logAudit(me.name, `Escalated ${x.claim} (${x.age} days unpaid) to the billing lead`); window.UI.toast(`${x.claim} escalated to Dana Reyes`); return render(); }
+    const h = e.target.closest('[data-hold]'); if (h) { const cr = L.CRED.filter(inClient)[+h.dataset.hold]; cr.held = !cr.held; L.logAudit(me.name, `${cr.held ? 'Held' : 'Released'} new claims for ${cr.provider} with ${cr.payer}`); window.UI.toast(cr.held ? `New ${cr.payer} claims for ${cr.provider} will be held` : `Held claims for ${cr.provider} released`); return render(); }
+    const en = e.target.closest('[data-enrolled]'); if (en) { const cr = L.CRED.filter(inClient)[+en.dataset.enrolled]; L.CRED.splice(L.CRED.indexOf(cr), 1); window.UI.toast(`${cr.provider} marked enrolled with ${cr.payer}. Held claims are ready to send.`); return render(); }
+    if (e.target.closest('button:not([data-cell]), a, input, label')) return;
+    const c = e.target.closest('[data-cell]'); if (c && !c.classList.contains('zero')) return drill(c.dataset.cell);
+    const o = e.target.closest('[data-open]'); if (o) window.CLAIMS.claimDrawer(L.findClaim(o.dataset.open));
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const c = e.target.closest?.('[data-cell]'); if (c && e.target === c) { e.preventDefault(); return drill(c.dataset.cell); }
+    const o = e.target.closest?.('[data-open]'); if (o && e.target === o) { e.preventDefault(); window.CLAIMS.claimDrawer(L.findClaim(o.dataset.open)); }
+  });
+  $('#fClient').addEventListener('change', e => { state.client = e.target.value; render(); });
+  $('#onlyStale').addEventListener('change', e => { state.stale = e.target.checked; render(); });
+  window.CLAIMS.onChange(render);
+  render();
+})();
+</script>
+</body>
+</html>

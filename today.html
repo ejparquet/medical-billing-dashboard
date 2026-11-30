@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline My Day</title>
+<meta name="description" content="A biller's claims for today, in the order to work them: dollars at stake and deadlines first.">
+<script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/glass.css">
+</head>
+<body data-page="today">
+<div class="canvas-bg" aria-hidden="true"></div>
+<script src="assets/icons.js"></script>
+
+<div class="page">
+  <header id="appbar" class="no-print"></header>
+
+  <section class="mt-9 grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
+    <div class="lg:col-span-7 min-w-0">
+      <p class="text-[13.5px] muted" id="dateLine">Monday, October 19</p>
+      <h1 class="page-title font-display mt-2" id="title">Your day</h1>
+      <p class="muted mt-3 text-[15px] max-w-[62ch] leading-[1.6]" id="summary"></p>
+    </div>
+    <div class="lg:col-span-5">
+      <div class="card p-5">
+        <div class="flex items-baseline gap-2"><b class="font-display text-[34px] num" style="font-weight: 400" id="doneCount">0</b><span class="text-[13px] muted" id="doneOf"></span><span class="ml-auto text-[13px] muted" id="doneValue"></span></div>
+        <div class="prog mt-3"><i id="doneBar" style="transform: scaleX(0)"></i></div>
+        <p class="text-[12.5px] faint mt-3" id="doneNote"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mt-8 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+    <div class="card xl:col-span-8 overflow-hidden min-w-0">
+      <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
+        <div class="min-w-0">
+          <h2 class="sec-title" id="listTitle">Work in this order</h2>
+          <p class="text-[12.5px] faint mt-0.5" id="listHow">Ranked by money at stake, then by how close the deadline is.</p>
+        </div>
+        <div class="seg ml-auto" role="tablist" aria-label="Show">
+          <button role="tab" data-f="all" aria-selected="true">All</button>
+          <button role="tab" data-f="week">Due this week</button>
+          <button role="tab" data-f="follow">Follow-ups</button>
+        </div>
+      </div>
+      <ol id="list"></ol>
+      <div class="px-5 sm:px-6 py-4 border-t flex flex-wrap items-center gap-3 text-[13px]" style="border-color: var(--line)">
+        <span class="faint" id="moreNote"></span>
+        <a class="btn btn-ghost btn-sm ml-auto" href="queue.html" id="queueLink">Open the full work queue</a>
+      </div>
+    </div>
+
+    <div class="xl:col-span-4 flex flex-col gap-5 min-w-0">
+      <div class="card p-5 sm:p-6" id="appealsCard">
+        <div class="flex items-center gap-3"><span class="icon-circle"><svg width="16" height="16"><use href="#i-send"/></svg></span><h2 class="sec-title">Appeals sent</h2><span class="ml-auto text-[12.5px] faint" id="appealsMeta"></span></div>
+        <div class="grid grid-cols-4 gap-2 mt-5 text-center" id="stageCounts"></div>
+        <ul class="mt-5 flex flex-col gap-1" id="appealList"></ul>
+        <div class="mt-4 pt-4 border-t grid grid-cols-2 gap-3" style="border-color: var(--line)" id="appealResults"></div>
+      </div>
+
+      <div class="card p-5 sm:p-6">
+        <div class="flex items-center gap-3"><span class="icon-circle"><svg width="16" height="16"><use href="#i-building"/></svg></span><h2 class="sec-title" id="pracTitle">Your practices</h2></div>
+        <ul class="mt-4 flex flex-col gap-2" id="practices"></ul>
+        <p class="text-[12px] faint mt-4 flex items-start gap-1.5 leading-[1.5]"><svg width="12" height="12" class="mt-[3px] flex-none"><use href="#i-lock"/></svg><span id="scopeNote"></span></p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="tip" class="floating" role="tooltip"></div>
+<div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
+<script src="assets/claims.js"></script>
+<script>
+(() => {
+  const L = window.LEDGER, R = window.ROLES, me = R.me;
+  const { $, $$, moneyFull, money, pct, esc, chip, dayStr } = window.UI;
+  const { deadlineChip, followChip } = window.CLAIMS;
+  R.mountAppBar('today');
+
+  const isLead = me.role === 'manager';
+  const first = me.name.split(' ')[0];
+  let filter = 'all';
+
+  // What each claim is worth to work, and how urgent it is.
+  const value = q => q.type === 'denials' ? q.amt * .56 * q.win : q.type === 'filing' ? q.amt * .56 : q.type === 'under' ? q.contracted - q.paid : q.amt * .56 * .6;
+  const deadline = q => q.type === 'denials' || q.type === 'filing' ? q.daysLeft : null;
+  const urgency = q => {
+    const d = deadline(q), f = q.followDays;
+    let u = d == null ? 1 : d <= 7 ? 3.2 : d <= 14 ? 2.2 : d <= 30 ? 1.4 : 1;
+    if (f != null && f <= 0) u *= 1.6;
+    return u;
+  };
+  const task = q => q.type === 'denials' ? ['Appeal', q.reason.label] : q.type === 'filing' ? ['Send before limit', q.status] : q.type === 'under' ? ['Underpaid', `CPT ${q.cpt}, ${moneyFull(q.contracted - q.paid)} short`] : ['Appeal follow-up', `${L.STAGES[q.appeal.stage]}, ${q.reason.label.toLowerCase()}`];
+  const worked = q => q.activity.length > 0;
+  const why = q => {
+    const d = deadline(q), parts = [];
+    parts.push(`<b class="num">${moneyFull(value(q))}</b> ${q.type === 'under' ? 'short' : 'expected'}`);
+    if (d != null) parts.push(d <= 7 ? `deadline in <b class="num">${d}</b> days` : `deadline ${dayStr(d).replace(/, \d{4}$/, '')}`);
+    if (q.followDays != null && q.followDays <= 0) parts.push(q.followDays < 0 ? `follow-up <b>${-q.followDays} days overdue</b>` : '<b>follow-up due today</b>');
+    return parts.join(', ');
+  };
+
+  const mine = () => L.ALL().filter(q => R.inScope(q) && (isLead ? !q.assignee : q.assignee === me.name))
+    .filter(q => q.type !== 'appeals' || (!q.appeal.outcome && q.followDays != null && q.followDays <= 2));
+  const queue = () => {
+    const all = mine().filter(q => (q.state === 'open' || q.type === 'appeals' || worked(q)))
+      .filter(q => q.type === 'appeals' || worked(q) || (deadline(q) ?? 0) <= 40 || (q.followDays != null && q.followDays <= 3) || value(q) > 900);
+    return all.sort((a, b) => (worked(a) - worked(b)) || value(b) * urgency(b) - value(a) * urgency(a));
+  };
+
+  function render() {
+    const list = queue();
+    const shown = list.filter(q => filter === 'all' || (filter === 'week' ? deadline(q) != null && deadline(q) <= 7 : q.followDays != null && q.followDays <= 0));
+    const top = shown.slice(0, 18);
+    const done = list.filter(worked), open = list.filter(q => !worked(q));
+    const overdue = list.filter(q => q.followDays != null && q.followDays < 0 && !worked(q));
+
+    $('#title').textContent = isLead ? 'Waiting for an owner' : `${first}’s day`;
+    $('#listTitle').textContent = isLead ? 'Assign these first' : 'Work in this order';
+    $('#summary').innerHTML = isLead
+      ? `<b class="num" style="color: var(--ink)">${open.length}</b> claims have no owner yet, worth <b class="num" style="color: var(--ink)">${moneyFull(open.reduce((a, q) => a + value(q), 0))}</b>. Billers only see claims for their own practices, so these wait here until you assign them.`
+      : `<b class="num" style="color: var(--ink)">${open.length}</b> claims to work across your ${R.scope().length} practices, worth <b class="num" style="color: var(--ink)">${moneyFull(open.reduce((a, q) => a + value(q), 0))}</b>.${overdue.length ? ` <b style="color: var(--crit-ink)">${overdue.length} follow-up${overdue.length === 1 ? ' is' : 's are'} overdue</b> and sit near the top.` : ''}`;
+
+    const goal = Math.max(list.length, 1);
+    $('#doneCount').textContent = done.length;
+    $('#doneOf').textContent = `of ${list.length} ${isLead ? 'assigned' : 'worked'} today`;
+    $('#doneValue').innerHTML = `<b class="num" style="color: var(--ink)">${moneyFull(done.reduce((a, q) => a + value(q), 0))}</b> moved`;
+    $('#doneBar').style.transform = `scaleX(${done.length / goal})`;
+    $('#doneNote').textContent = done.length ? 'Worked claims move to the bottom of the list.' : 'A claim counts as worked once you log an appeal, call, follow-up or fix on it.';
+
+    $('#list').innerHTML = top.map((q, i) => {
+      const [kind, detail] = task(q), d = deadline(q);
+      return `<li class="day-row ${worked(q) ? 'is-done' : ''}" tabindex="0" data-open="${q.id}" aria-label="${kind}, claim ${q.claim}">
+        <span class="day-rank num">${worked(q) ? '<svg width="14" height="14"><use href="#i-check"/></svg>' : i + 1}</span>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><b class="text-[14px] font-semibold">${kind}</b><span class="text-[13px] muted truncate">${esc(detail)}</span></div>
+          <div class="text-[12.5px] faint mt-0.5 truncate">${q.client.short}, ${q.payer.n} <span class="claim-id ml-1">${q.claim}</span></div>
+          <div class="why mt-1.5">${why(q)}</div>
+        </div>
+        <div class="flex flex-col items-end gap-1.5">
+          ${worked(q) ? `<span class="state-pill"><svg><use href="#i-check"/></svg>${esc(q.activity[q.activity.length - 1].what.split(':')[0].slice(0, 34))}</span>` : (d != null ? deadlineChip(d) : '')}
+          ${!worked(q) && q.followDays != null && q.followDays <= 3 ? followChip(q.followDays) : ''}
+          ${isLead && !worked(q) ? `<button class="btn btn-ghost btn-sm" data-claim-act="assign" data-id="${q.id}">Assign</button>` : ''}
+        </div>
+      </li>`;
+    }).join('') || `<li class="empty">${filter === 'all' ? (isLead ? 'Every claim has an owner.' : 'Nothing left for today. New denials arrive with tonight’s remittance files.') : 'Nothing here. Switch to All to see the rest of today.'}</li>`;
+    $('#moreNote').textContent = shown.length > top.length ? `${shown.length - top.length} more lower-priority claims are in the work queue.` : `Showing all ${shown.length}.`;
+
+    // Appeals already sent
+    const ap = L.QUEUE.appeals.filter(q => R.inScope(q) && (isLead || q.assignee === me.name));
+    const pending = ap.filter(q => !q.appeal.outcome);
+    $('#appealsMeta').textContent = `${pending.length} waiting on a decision`;
+    $('#stageCounts').innerHTML = L.STAGES.slice(0, 3).map((st, i) => { const n = pending.filter(q => q.appeal.stage === i).length; return `<div class="stat px-2"><b class="num" style="font-size:20px">${n}</b><span class="block mt-1 leading-tight">${st}</span></div>`; }).join('') +
+      `<div class="stat px-2"><b class="num" style="font-size:20px">${ap.filter(q => q.appeal.outcome).length}</b><span class="block mt-1 leading-tight">Decided</span></div>`;
+    const late = pending.slice().sort((a, b) => a.appeal.expectBy - b.appeal.expectBy).slice(0, 4);
+    $('#appealList').innerHTML = late.map(q => `<li><button class="ring-btn" data-claim-act="open" data-id="${q.id}">
+        <span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><b class="text-[13px] font-semibold truncate" style="color: var(--ink)">${q.client.short}, ${q.payer.n}</b><span class="num ml-auto text-[12.5px]">${moneyFull(q.amt)}</span></span>
+          <span class="stages mt-2 ${q.appeal.outcome ? '' : ''}">${L.STAGES.map((_, i) => `<i class="${i <= q.appeal.stage ? 'on' : ''}"></i>`).join('')}</span>
+          <span class="block text-[12px] faint mt-1.5">${q.appeal.expectBy < 0 ? `<span style="color: var(--crit-ink)">Decision ${-q.appeal.expectBy} days late, call the payer</span>` : `Decision expected ${dayStr(q.appeal.expectBy).replace(/, \d{4}$/, '')}`}</span></span>
+        <svg class="chev" width="14" height="14"><use href="#i-chev"/></svg></button></li>`).join('') || '<li class="text-[13px] faint">No appeals waiting.</li>';
+    const decided = ap.filter(q => q.appeal.outcome), won = decided.filter(q => q.appeal.outcome !== 'upheld');
+    $('#appealResults').innerHTML = `<div><span class="text-[12px] faint">Overturned</span><b class="block num text-[18px] font-semibold">${decided.length ? pct(won.length / decided.length, 0) : '–'}</b><span class="text-[12px] faint">${won.length} of ${decided.length} decided</span></div>
+      <div><span class="text-[12px] faint">Recovered</span><b class="block num text-[18px] font-semibold" style="color: var(--good-ink)">${moneyFull(decided.reduce((a, q) => a + q.appeal.recovered, 0))}</b><span class="text-[12px] faint">from decided appeals</span></div>`;
+
+    // Practices
+    $('#pracTitle').textContent = isLead ? 'Practices and owners' : 'Your practices';
+    $('#practices').innerHTML = R.scope().map(c => {
+      const n = L.ALL().filter(q => q.client === c && q.state === 'open' && q.type !== 'appeals' && (isLead ? !q.assignee : q.assignee === me.name)).length;
+      return `<li><a class="list-btn" href="queue.html?client=${c.id}"><span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold truncate">${c.name}</b><span class="text-[12px] faint">${isLead ? c.biller : c.pm}${c.sync.ok ? '' : ', <span style="color: var(--crit-ink)">sync failed</span>'}</span></span><span class="num text-[13px] muted">${n} open</span><svg class="chev" width="14" height="14"><use href="#i-chev"/></svg></a></li>`;
+    }).join('');
+    $('#scopeNote').textContent = isLead ? 'You can see every practice. Billers only see the practices assigned to them.' : `You can see ${R.scope().map(c => c.short).join(', ')}. Ask Dana Reyes to change your practices.`;
+    $('#queueLink').href = isLead ? 'queue.html?owner=none' : 'queue.html';
+  }
+
+  $('#dateLine').textContent = 'Monday, October 19';
+  $$('[data-f]').forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; $$('[data-f]').forEach(x => x.setAttribute('aria-selected', x === b)); render(); }));
+  const openRow = el => window.CLAIMS.claimDrawer(L.findClaim(el.dataset.open));
+  document.addEventListener('click', e => { if (e.target.closest('button, a')) return; const r = e.target.closest('[data-open]'); if (r) openRow(r); });
+  document.addEventListener('keydown', e => { const r = e.target.closest?.('[data-open]'); if (r && e.target === r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRow(r); } });
+  window.CLAIMS.onChange(render);
+  render();
+})();
+</script>
+</body>
+</html>

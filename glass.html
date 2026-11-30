@@ -25,7 +25,7 @@
 </script>
 <link rel="stylesheet" href="assets/glass.css">
 </head>
-<body>
+<body data-page="overview">
 <div class="canvas-bg" aria-hidden="true"></div>
 <svg class="grain" aria-hidden="true" width="100%" height="100%"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .18 0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>
 
@@ -54,13 +54,10 @@
         <button role="radio" data-theme-set="light" aria-checked="false" aria-label="Light mode"><svg><use href="#i-sun"/></svg><span class="hidden sm:inline">Light</span></button>
         <button role="radio" data-theme-set="dark" aria-checked="false" aria-label="Dark mode"><svg><use href="#i-moon"/></svg><span class="hidden sm:inline">Dark</span></button>
       </div>
-      <button class="pill hidden md:inline-flex pl-1.5 pr-4 gap-2.5" data-act="profile" aria-label="Your profile and settings">
-        <span class="avatar">DR</span>
-        <span class="leading-tight text-left"><b class="block text-[13px] font-semibold" style="color: var(--ink)">Dana Reyes</b><span class="block text-[11.5px] faint">Billing lead</span></span>
-      </button>
-      <button class="round-btn" data-act="notifications" aria-label="Notifications"><svg><use href="#i-bell"/></svg><span class="dot"></span></button>
+      <div id="personaSlot" class="flex items-center gap-2"></div>
     </div>
   </header>
+  <div class="lg:col-span-2 px-4 sm:px-6 lg:px-[22px] mt-4"><nav class="app-nav app-nav-scroll" id="dashNav" aria-label="Pages"></nav></div>
 
   <!-- Icon rail -->
   <nav class="rail" aria-label="Sections">
@@ -98,7 +95,7 @@
         <div class="float-card" id="heroAlert">
           <div class="flex items-center gap-3">
             <span class="avatar" style="width: 38px; height: 38px;">DR</span>
-            <div class="leading-tight"><b class="text-[14px] font-semibold block">Today for Dana</b><span class="text-[12px] faint" id="alertMeta">Monday morning</span></div>
+            <div class="leading-tight"><b class="text-[14px] font-semibold block" id="todayFor">Today for Dana</b><span class="text-[12px] faint" id="alertMeta">Monday morning</span></div>
           </div>
           <ul class="ring-list mt-4" id="alertList"></ul>
           <div class="mt-4 flex items-baseline gap-2">
@@ -282,6 +279,9 @@
 <div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
 
 <script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
 <script>
 (() => {
   const { MONTHS, YEARS, CLIENTS, PAYERS, REASONS, QUEUE, TEAM } = window.LEDGER;
@@ -289,6 +289,10 @@
   /* ================= State ================= */
   const state = { client: 'all', period: 12, tab: 'denials', phi: false, openQ: null, openC: null, q: '', hidden: new Set(), month: 11, rules: {} };
   const { audit, logAudit, persist } = window.LEDGER;
+  const ME = window.ROLES.me.name;
+  window.ROLES.mountInto(document.getElementById('personaSlot'), 'overview', { theme: false });
+  document.getElementById('todayFor').textContent = 'Today for ' + ME.split(' ')[0];
+  document.querySelectorAll('.avatar').forEach(a => { if (a.textContent.trim() === 'DR') a.textContent = window.ROLES.me.initials; });
 
   /* ================= Helpers ================= */
   const $ = s => document.querySelector(s);
@@ -919,7 +923,7 @@
   const STATE_LABEL = { 'appeal-submitted': ['send', 'Appeal sent'], resubmitted: ['refresh', 'Resubmitted'], 'dispute-filed': ['scale', 'Dispute filed'], 'signoff-requested': ['clock', 'Sign-off requested'] };
   const statePill = q => STATE_LABEL[q.state] ? `<span class="state-pill"><svg><use href="#i-${STATE_LABEL[q.state][0]}"/></svg>${STATE_LABEL[q.state][1]}</span>` : '';
   const ownerHtml = q => q.assignee ? `<span class="assignee"><i>${initials(q.assignee)}</i>${q.assignee.split(' ')[0]}</span>` : '<span class="assignee faint">Unassigned</span>';
-  const record = (q, what) => { q.activity.push({ t: now(), who: 'Dana Reyes', what }); q.touched = true; persist(); };
+  const record = (q, what) => { q.activity.push({ t: now(), who: ME, what }); q.touched = true; persist(); };
   const activityHtml = q => q.activity.length ? `<div class="mt-5 pt-4 border-t" style="border-color: var(--line)">${sec('Activity on this claim', timeline(q.activity.slice().reverse().map(a => ({ state: 'done', label: esc(a.what), date: 'Today, ' + a.t, note: a.who }))))}</div>` : '';
   const rowAction = q => {
     const b = (act, label) => `<button class="btn btn-ghost btn-sm" data-act="${act}" data-id="${q.id}">${label}</button>`;
@@ -987,7 +991,7 @@ On behalf of ${q.client.name} and ${q.provider}, we ask you to reconsider the de
 The documents listed below are enclosed. Please reprocess this claim for payment.
 
 Sincerely,
-Dana Reyes, Billing lead
+${ME}, ${window.ROLES.me.title}
 Ledgerline, for ${q.client.name}`;
     openDrawer('Draft appeal', formWrap('appeal', `<input type="hidden" name="id" value="${q.id}">
       <div class="d-sec">${claimSummary(q)}<p class="text-[12.5px] muted mt-3 flex flex-wrap items-center gap-2">${deadlineChip(q.daysLeft)}<span>Level ${lvl} deadline ${dayStr(q.daysLeft)} (${q.payer.appeal}-day window)</span></p></div>
@@ -1061,7 +1065,7 @@ Ledgerline, for ${q.client.name}`;
   function exportVariance(q) {
     const ids = sel().map(c => c.id), rows = QUEUE.under.filter(x => x.payer === q.payer && ids.includes(x.client.id));
     download(`underpayments-${slug(q.payer.n)}-2026-10-19.csv`, [['Claim', 'Practice', 'Payer', 'CPT', 'Contract rate', 'Paid', 'Short by', 'Paid on'], ...rows.map(x => [x.claim, x.client.name, x.payer.n, x.cpt, x.contracted, x.paid, x.contracted - x.paid, dayStr(-x.paidAgo)])]);
-    logAudit('Dana Reyes', `Downloaded ${q.payer.n} underpayment list (${rows.length} claims, no patient details)`);
+    logAudit(ME, `Downloaded ${q.payer.n} underpayment list (${rows.length} claims, no patient details)`);
     toast(`Downloaded ${rows.length} ${q.payer.n} underpayments, without patient details`);
   }
 
@@ -1080,7 +1084,7 @@ Here is where ${c.name} stands this month:
 ${st.health[0] === 'good' ? 'Everything is on track.' : 'We are focusing on denials and older balances this month, and I will update you next week.'}
 
 Best,
-Dana Reyes
+${ME}
 Ledgerline`;
     openDrawer(`Message ${c.contact}`, formWrap('message', `<input type="hidden" name="id" value="${c.id}">
       <div class="d-sec grid gap-3"><label class="field">To<input class="input" value="${c.contact}, ${c.contactRole.toLowerCase()} at ${c.short}" readonly></label>
@@ -1130,7 +1134,7 @@ Ledgerline`;
   function payerCsv(name) {
     const pi = PAYERS.findIndex(p => p.n === name), cs = sel();
     download(`ar-${slug(name)}-2026-10-19.csv`, [['Practice', ...BUCKETS.map(b => b + ' days'), 'Total'], ...cs.map(c => { const v = c.payerAging[pi].map(Math.round); return [c.name, ...v, v.reduce((a, b) => a + b, 0)]; })]);
-    logAudit('Dana Reyes', `Downloaded ${name} A/R by practice`);
+    logAudit(ME, `Downloaded ${name} A/R by practice`);
     toast(`Downloaded ${name} A/R for ${cs.length} practice${cs.length === 1 ? '' : 's'}`);
   }
 
@@ -1165,7 +1169,7 @@ Ledgerline`;
 
   let sessionMins = 15;
   function profileDrawer() {
-    openDrawer('Your profile', formWrap('profile', `<div class="d-sec flex items-center gap-4"><span class="avatar" style="width:56px;height:56px;font-size:18px">DR</span><div class="leading-tight"><b class="text-[17px] font-semibold block">Dana Reyes</b><span class="text-[13px] faint">Billing lead, Ledgerline</span></div></div>
+    openDrawer('Your profile', formWrap('profile', `<div class="d-sec flex items-center gap-4"><span class="avatar" style="width:56px;height:56px;font-size:18px">DR</span><div class="leading-tight"><b class="text-[17px] font-semibold block">${ME}</b><span class="text-[13px] faint">${window.ROLES.me.title}, Ledgerline</span></div></div>
       <div class="d-sec"><h4>Security</h4><div class="stat-grid"><div class="stat"><span>Sign-in method</span><b style="font-size:16px">Authenticator app</b></div><div class="stat"><span>Signed in at</span><b class="num" style="font-size:16px">${audit[0]?.t || '08:02'}</b></div></div>
         <label class="field mt-3">Lock the screen after<select class="select-in" name="session">${[5, 15, 30].map(m => `<option value="${m}" ${m === sessionMins ? 'selected' : ''}>${m} minutes without activity</option>`).join('')}</select></label></div>
       <div class="d-sec"><h4>Notify me about</h4><div class="flex flex-col gap-2">${[['Appeals due within 7 days', 1], ['Data sync failures', 1], ['Underpayment patterns', 1], ['Weekly summary email', 0]].map(([l, on]) => `<label class="check-row"><input type="checkbox" name="notify" value="${l}" ${on ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
@@ -1228,7 +1232,7 @@ Ledgerline`;
       resubmit: () => resubmitDrawer(q), signoff: () => signoffDrawer(q),
       dispute: () => disputeDrawer(q), bundle: () => bundleDrawer(q), export: () => exportVariance(q),
       message: () => messageDrawer(el.dataset.client), rule: () => ruleDrawer(el.dataset.reason, el.dataset.client),
-      'rule-off': () => { const n = state.rules[el.dataset.k]?.name; delete state.rules[el.dataset.k]; closeDrawer(); renderDenials(); logAudit('Dana Reyes', `Turned off prevention rule: ${n}`); toast('Rule turned off'); },
+      'rule-off': () => { const n = state.rules[el.dataset.k]?.name; delete state.rules[el.dataset.k]; closeDrawer(); renderDenials(); logAudit(ME, `Turned off prevention rule: ${n}`); toast('Rule turned off'); },
       payer: () => payerDrawer(el.dataset.payer), 'payer-csv': () => payerCsv(el.dataset.payer),
       rejects: rejectsDrawer, 'rejects-csv': rejectsCsv,
       notifications: notificationsDrawer, profile: profileDrawer, period: periodDrawer,
@@ -1249,7 +1253,7 @@ Ledgerline`;
         const n = fd.getAll('attach').length;
         q.state = 'appeal-submitted';
         record(q, `Sent level ${q.priorAppeals ? 2 : 1} appeal by ${fd.get('method').toLowerCase()} with ${n} attachment${n === 1 ? '' : 's'}`);
-        logAudit('Dana Reyes', `Sent appeal for ${q.claim} to ${q.payer.n} (patient details added at send)`);
+        logAudit(ME, `Sent appeal for ${q.claim} to ${q.payer.n} (patient details added at send)`);
         return done(`Appeal for ${q.claim} sent to ${q.payer.n}`);
       }
       case 'call':
@@ -1261,28 +1265,28 @@ Ledgerline`;
       }
       case 'resubmit':
         q.state = 'resubmitted'; record(q, `Corrected and resubmitted to ${q.payer.n}`);
-        logAudit('Dana Reyes', `Resubmitted ${q.claim} to ${q.payer.n}`);
+        logAudit(ME, `Resubmitted ${q.claim} to ${q.payer.n}`);
         return done(`${q.claim} resubmitted. The acceptance report is saved as proof of timely filing.`);
       case 'signoff':
         q.state = 'signoff-requested'; record(q, `Asked ${q.provider} to sign the note, needed ${fd.get('by').toLowerCase()}`);
         return done(`Sign-off request sent to ${q.provider}`);
       case 'dispute':
         q.state = 'dispute-filed'; record(q, `Filed dispute by ${fd.get('method').toLowerCase()}${fd.get('bundle') ? `, with ${q.pattern} similar claims` : ''}`);
-        logAudit('Dana Reyes', `Filed underpayment dispute for ${q.claim} with ${q.payer.n}`);
+        logAudit(ME, `Filed underpayment dispute for ${q.claim} with ${q.payer.n}`);
         return done(`Dispute filed with ${q.payer.n}`);
       case 'bundle':
         q.state = 'dispute-filed'; record(q, `Filed one dispute covering ${q.pattern + 1} claims`);
-        logAudit('Dana Reyes', `Filed bundled dispute (${q.pattern + 1} claims) with ${q.payer.n}`);
+        logAudit(ME, `Filed bundled dispute (${q.pattern + 1} claims) with ${q.payer.n}`);
         return done(`Dispute for ${q.pattern + 1} claims filed with ${q.payer.n}`);
       case 'message': {
         const c = CLIENTS.find(x => x.id === fd.get('id'));
-        logAudit('Dana Reyes', `Sent secure message to ${c.contact} (${c.name})`);
+        logAudit(ME, `Sent secure message to ${c.contact} (${c.name})`);
         closeDrawer(); return toast(`Message sent to ${c.contact}`);
       }
       case 'rule': {
         const k = fd.get('k');
         state.rules[k] = { name: fd.get('name'), client: fd.get('client'), cpt: fd.get('cpt'), action: fd.get('action'), payers: fd.getAll('payer') };
-        logAudit('Dana Reyes', `Turned on prevention rule: ${fd.get('name')}`);
+        logAudit(ME, `Turned on prevention rule: ${fd.get('name')}`);
         closeDrawer(); renderDenials(); return toast('Rule is on. Matching claims are checked before they are sent.');
       }
       case 'profile':
@@ -1299,10 +1303,10 @@ Ledgerline`;
   $$('[data-period]').forEach(b => b.addEventListener('click', () => { state.period = +b.dataset.period; $$('[data-period]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderRevenue(); }));
   const setTab = tab => { state.tab = tab; state.openQ = null; $$('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === tab)); renderQueue(); };
   $$('[data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-  $('#phiToggle').addEventListener('click', () => state.phi ? (setPhi(false), logAudit('Dana Reyes', 'Re-masked PHI')) : openModal());
+  $('#phiToggle').addEventListener('click', () => state.phi ? (setPhi(false), logAudit(ME, 'Re-masked PHI')) : openModal());
   $('#phiConfirm').addEventListener('click', () => {
     const reason = document.querySelector('input[name="reason"]:checked').value;
-    logAudit('Dana Reyes', `Revealed PHI in work queue — reason: ${reason}`);
+    logAudit(ME, `Revealed PHI in work queue — reason: ${reason}`);
     closeModal(); setPhi(true); toast('Identifiers visible for 5 minutes · access logged');
   });
   $('#modalScrim').addEventListener('click', closeModal);
@@ -1320,7 +1324,7 @@ Ledgerline`;
     const cs2 = e.target.closest('[data-close-scroll]'); if (cs2) { closeDrawer(); scrollToSection(cs2.dataset.closeScroll); return; }
     const pt = e.target.closest('[data-pw-toggle]'); if (pt) { const open = pt.getAttribute('aria-expanded') !== 'true'; pt.setAttribute('aria-expanded', open); $('#pw-' + pt.dataset.pwToggle).hidden = !open; return; }
     const pw = e.target.closest('[data-payer-work]'); if (pw) { closeDrawer(); setTab(pw.dataset.payerWork); $('#search').value = pw.dataset.payerName; state.q = pw.dataset.payerName.toLowerCase(); renderQueue(); scrollToSection('queue'); return; }
-    const ul = e.target.closest('[data-unlock]'); if (ul) { $('#lock').classList.remove('on'); left = sessionMins * 60; logAudit('Dana Reyes', 'Signed in again (MFA: authenticator app)'); toast('Welcome back'); return; }
+    const ul = e.target.closest('[data-unlock]'); if (ul) { $('#lock').classList.remove('on'); left = sessionMins * 60; logAudit(ME, 'Signed in again (MFA: authenticator app)'); toast('Welcome back'); return; }
     const oq = e.target.closest('[data-open-q]'); if (oq) { closeDrawer(); setTab('denials'); state.openQ = oq.dataset.openQ; renderQueue(); scrollToSection('queue'); return; }
     const sc = e.target.closest('[data-scroll]'); if (sc) { if (sc.dataset.tabGo) setTab(sc.dataset.tabGo); scrollToSection(sc.dataset.scroll); return; }
     const rl = e.target.closest('[data-rail]'); if (rl) { railLock = Date.now() + 1200; $$('[data-rail]').forEach(b => b.classList.toggle('is-active', b === rl)); scrollToSection(rl.dataset.rail); return; }
@@ -1328,7 +1332,7 @@ Ledgerline`;
     const sh = e.target.closest('[data-show]'); if (sh) { state.hidden.delete(sh.dataset.show); renderChips(); return; }
     const pg = e.target.closest('[data-page]'); if (pg) { const o = ORDER(), i = (o.indexOf(state.client) + +pg.dataset.page + o.length) % o.length; focusClient(o[i]); return; }
     const os = e.target.closest('[data-open-sources]'); if (os) { openDrawer('Data sources', sourcesHtml()); return; }
-    const rs = e.target.closest('[data-resync]'); if (rs) { CLIENTS.forEach(c => c.sync = { ok: true, ago: 'just now' }); renderSources(); renderHero(); $('#drawerBody').innerHTML = sourcesHtml(); logAudit('Dana Reyes', 'Manual sync of all data sources'); toast('All 7 sources synced'); return; }
+    const rs = e.target.closest('[data-resync]'); if (rs) { CLIENTS.forEach(c => c.sync = { ok: true, ago: 'just now' }); renderSources(); renderHero(); $('#drawerBody').innerHTML = sourcesHtml(); logAudit(ME, 'Manual sync of all data sources'); toast('All 7 sources synced'); return; }
     const fl = e.target.closest('[data-flip]'); if (fl) { flip(+fl.dataset.flip); return; }
     const fc = e.target.closest('[data-focus]'); if (fc) { state.client = state.client === fc.dataset.focus ? 'all' : fc.dataset.focus; $('#clientSelect').value = state.client; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const jp = e.target.closest('[data-jump]'); if (jp) { state.client = jp.dataset.jumpClient; $('#clientSelect').value = state.client; renderAll(); setTab(jp.dataset.jump); $('#queue').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }

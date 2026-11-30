@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline Client Portal</title>
+<meta name="description" content="A practice's read-only view of its collections, A/R and denials, with statements, invoices and requests from the billing team.">
+<script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/glass.css">
+</head>
+<body data-page="portal">
+<div class="canvas-bg" aria-hidden="true"></div>
+<script src="assets/icons.js"></script>
+
+<div class="page">
+  <header id="appbar" class="no-print"></header>
+
+  <div class="card mt-6 px-5 py-4 flex flex-wrap items-center gap-3 no-print" id="previewBar" hidden>
+    <svg width="16" height="16" style="color: var(--hl)"><use href="#i-eye"/></svg>
+    <p class="text-[13.5px]" id="previewText"></p>
+    <label class="sr-only" for="pClient">Practice to preview</label>
+    <select id="pClient" class="fchip-select ml-auto"></select>
+  </div>
+
+  <section class="mt-9 grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
+    <div class="lg:col-span-8 min-w-0">
+      <span class="scope-note"><svg><use href="#i-lock"/></svg>Read-only. Only your practice’s data.</span>
+      <h1 class="page-title font-display mt-3" id="pName"></h1>
+      <p class="muted mt-3 text-[15px] max-w-[64ch] leading-[1.6]" id="pSummary"></p>
+    </div>
+    <div class="lg:col-span-4 lg:justify-self-end">
+      <div class="flex items-center gap-3 card px-4 py-3">
+        <span class="avatar" id="billerAv"></span>
+        <div class="leading-tight min-w-0"><span class="text-[12px] faint block">Your billing contact</span><b class="text-[14px] font-semibold" id="billerName"></b></div>
+        <a class="btn btn-ghost btn-sm ml-auto" id="billerMail" href="#"><svg width="14" height="14"><use href="#i-mail"/></svg>Message</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Requests -->
+  <section class="card mt-8 overflow-hidden" id="requests">
+    <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
+      <span class="icon-circle"><svg width="16" height="16"><use href="#i-inbox"/></svg></span>
+      <div class="min-w-0"><h2 class="sec-title" id="reqTitle"></h2><p class="text-[12.5px] faint mt-0.5" id="reqSub"></p></div>
+      <div class="seg ml-auto" role="tablist" aria-label="Requests"><button role="tab" data-rq="open" aria-selected="true">Needs an answer</button><button role="tab" data-rq="answered">Answered</button></div>
+    </div>
+    <div id="reqList"></div>
+  </section>
+
+  <!-- Numbers -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5" id="kpis"></section>
+
+  <section class="grid grid-cols-1 xl:grid-cols-12 gap-5 mt-5 items-start">
+    <div class="card p-5 sm:p-6 xl:col-span-7 min-w-0">
+      <div class="flex flex-wrap items-baseline gap-3"><h2 class="sec-title">Collections by month</h2><p class="text-[12.5px] faint">What insurers and patients paid, against what they allowed.</p></div>
+      <div class="mt-5" id="colChart"></div>
+      <div class="legend mt-3"><span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-sm" style="background: var(--hl)"></i>Collected</span><span class="flex items-center gap-1.5"><i class="w-3 h-[2px]" style="background: var(--ink-3)"></i>Allowed</span></div>
+    </div>
+    <div class="xl:col-span-5 flex flex-col gap-5 min-w-0">
+      <div class="card p-5 sm:p-6">
+        <div class="flex items-baseline gap-3"><h2 class="sec-title">Denial rate</h2><span class="text-[12.5px] faint ml-auto">Share of claims denied</span></div>
+        <div class="mt-4" id="denChart"></div>
+        <p class="text-[13px] muted mt-3 leading-[1.55]" id="denNote"></p>
+      </div>
+      <div class="card p-5 sm:p-6">
+        <h2 class="sec-title">Money still owed to you</h2>
+        <div class="flex h-9 rounded-full overflow-hidden gap-[3px] mt-4" id="ageBar"></div>
+        <div class="grid grid-cols-5 gap-[3px] mt-2 text-[11.5px] faint" id="ageLabels"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Statements + invoice -->
+  <section class="grid grid-cols-1 xl:grid-cols-12 gap-5 mt-5 items-start">
+    <div class="card p-5 sm:p-6 xl:col-span-7 min-w-0" id="statements">
+      <div class="flex items-center gap-3"><span class="icon-circle"><svg width="16" height="16"><use href="#i-file"/></svg></span><h2 class="sec-title">Statements and reports</h2></div>
+      <div class="tbl-wrap mt-4"><table class="tbl min-w-[520px]" id="stmts"></table></div>
+    </div>
+    <div class="card p-5 sm:p-6 xl:col-span-5" id="invoice">
+      <div class="flex items-center gap-3"><span class="icon-circle"><svg width="16" height="16"><use href="#i-dollar"/></svg></span><h2 class="sec-title" id="invTitle"></h2><span class="ml-auto" id="invStatus"></span></div>
+      <div class="mt-4" id="invLines"></div>
+      <p class="text-[12.5px] faint mt-4 leading-[1.55]" id="invNote"></p>
+      <div class="flex flex-wrap gap-2 mt-4"><button class="btn btn-ghost btn-sm" id="invDl"><svg width="14" height="14"><use href="#i-download"/></svg>Download invoice</button></div>
+    </div>
+  </section>
+
+  <p class="mt-8 text-[12.5px] faint flex items-center gap-2"><svg width="13" height="13"><use href="#i-shield"/></svg>Every sign-in, download and answer is recorded in the audit log. Demo data, no real patient information.</p>
+</div>
+
+<div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
+<script src="assets/claims.js"></script>
+<script>
+(() => {
+  const L = window.LEDGER, R = window.ROLES, me = R.me;
+  const { $, $$, moneyFull, money, pct, esc, chip, download, toast } = window.UI;
+  R.mountAppBar('portal');
+
+  // Clients only ever see their own practice. Staff can preview any practice they can see.
+  const want = new URLSearchParams(location.search).get('client');
+  let c = me.role === 'client' ? L.CLIENTS.find(x => x.id === 'cedar') : (R.scope().find(x => x.id === want) || R.scope()[0]);
+  let rqTab = 'open';
+  const viewer = me.role === 'client' ? me.name : c.contact;
+
+  if (me.role !== 'client') {
+    $('#previewBar').hidden = false;
+    $('#pClient').innerHTML = R.scope().map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+    $('#pClient').value = c.id;
+    $('#pClient').addEventListener('change', e => { location.search = '?client=' + e.target.value; });
+  }
+
+  const M = L.MONTHS, last = 10;   // September is the last full month
+  function render() {
+    const biller = L.TEAM.find(t => t.name === c.biller);
+    $('#previewText').innerHTML = `You are previewing what <b>${c.contact}</b> sees. Practices only see their own numbers, and nothing here can be edited by them except answers to requests.`;
+    $('#pName').textContent = c.name;
+    const sep = c.months[last], aug = c.months[last - 1];
+    $('#pSummary').innerHTML = `We collected <b class="num" style="color: var(--ink)">${moneyFull(sep.collected)}</b> for you in September, ${sep.collected >= aug.collected ? 'up' : 'down'} ${pct(Math.abs(sep.collected / aug.collected - 1))} from August. October is in progress.`;
+    $('#billerAv').textContent = biller.initials; $('#billerName').textContent = `${biller.name}, ${biller.role}`;
+    $('#billerMail').href = `mailto:?subject=${encodeURIComponent(c.short + ' billing question')}`;
+
+    // Requests
+    const reqs = L.REQUESTS.filter(r => r.client === c), open = reqs.filter(r => r.status === 'open');
+    $('#reqTitle').textContent = open.length ? `${open.length} request${open.length === 1 ? '' : 's'} from your billing team` : 'No open requests';
+    $('#reqSub').textContent = open.length ? `${moneyFull(open.reduce((a, r) => a + r.amt, 0))} in claims is on hold until you answer.` : 'We will ask here when a claim needs something from your office.';
+    const shown = reqs.filter(r => r.status === rqTab);
+    $('#reqList').innerHTML = shown.map(r => `<div class="req">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2"><b class="text-[14px] font-semibold">${esc(r.kind)}</b>${r.status === 'open' ? (r.dueIn <= 2 ? chip('crit', 'clock', r.dueIn <= 0 ? 'Past due' : r.dueIn === 1 ? 'Due tomorrow' : `Due in ${r.dueIn} days`) : chip('neutral', 'clock', `Due in ${r.dueIn} days`)) : chip('good', 'check', 'Answered')}</div>
+          <p class="text-[13.5px] muted mt-1.5 leading-[1.55] max-w-[70ch]">${esc(r.ask)}</p>
+          <p class="text-[12px] faint mt-1.5">Claim <span class="claim-id">${r.claim}</span>, ${moneyFull(r.amt)}, visit ${r.dos} days ago. Asked ${r.askedAgo > 1 ? r.askedAgo + ' days ago' : r.askedAgo === 1 ? 'yesterday' : 'today'}${r.from ? ' by ' + esc(r.from) : ''}.${r.answer ? ` Your answer: “${esc(r.answer.text.slice(0, 90))}”${r.answer.file ? ', with ' + esc(r.answer.file) : ''}` : ''}</p>
+        </div>
+        <div class="self-center">${r.status === 'open' ? `<button class="btn btn-primary btn-sm" data-answer="${r.id}">Answer</button>` : ''}</div>
+      </div>`).join('') || `<p class="empty">${rqTab === 'open' ? 'Nothing needs your answer right now.' : 'Answered requests show here.'}</p>`;
+
+    // KPIs
+    const ar = c.aging.reduce((a, b) => a + b, 0);
+    const k = (l, v, s) => `<div class="stat"><span>${l}</span><b class="num">${v}</b><span class="block mt-1 text-[12px] faint">${s}</span></div>`;
+    $('#kpis').innerHTML = k('Collected in September', money(sep.collected), `${moneyFull(sep.charges)} billed`) + k('Collected of allowed', pct(sep.collected / sep.allowed), 'net collection rate, goal 96%+') + k('Days in A/R', c.ar, 'average days to get paid') + k('Denial rate', pct(sep.denied / sep.claims), `${sep.denied} of ${sep.claims} claims`);
+
+    // Collections chart: bars for collected, a line for allowed
+    const W = 640, H = 220, pad = 46, n = 11, months = c.months.slice(0, n);
+    const max = Math.max(...months.map(m => m.allowed)) * 1.08, bw = (W - pad) / n;
+    const y = v => H - 24 - v / max * (H - 40);
+    let s = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Collections by month for ${esc(c.name)}">`;
+    [0, .5, 1].forEach(f => { const v = max * f; s += `<line x1="${pad}" x2="${W}" y1="${y(v)}" y2="${y(v)}" style="stroke: var(--line)"/><text x="${pad - 6}" y="${y(v) + 4}" text-anchor="end" style="fill: var(--ink-3); font-size: 10.5px">${money(v)}</text>`; });
+    months.forEach((m, i) => { const x = pad + i * bw + bw * .2, h = H - 24 - y(m.collected); s += `<rect class="bar-anim" x="${x}" y="${y(m.collected)}" width="${bw * .6}" height="${h}" rx="5" style="fill: var(--hl); opacity: ${i === n - 1 ? 1 : .55}; animation-delay: ${i * 30}ms"><title>${M[i]}: ${moneyFull(m.collected)} collected of ${moneyFull(m.allowed)} allowed</title></rect><text x="${x + bw * .3}" y="${H - 6}" text-anchor="middle" style="fill: var(--ink-3); font-size: 10.5px">${M[i]}</text>`; });
+    s += `<polyline fill="none" style="stroke: var(--ink-3)" stroke-width="1.5" stroke-dasharray="3 3" points="${months.map((m, i) => `${pad + i * bw + bw / 2},${y(m.allowed)}`).join(' ')}"/></svg>`;
+    $('#colChart').innerHTML = s;
+
+    // Denial rate line, last 6 full months
+    const dm = c.months.slice(5, 11), rates = dm.map(m => m.denied / m.claims), rmax = Math.max(...rates, .06) * 1.3, DW = 420, DH = 120;
+    const dx = i => 16 + i * (DW - 32) / (dm.length - 1), dy = v => DH - 20 - v / rmax * (DH - 34);
+    $('#denChart').innerHTML = `<svg viewBox="0 0 ${DW} ${DH}" class="w-full h-auto" role="img" aria-label="Denial rate by month"><line x1="0" x2="${DW}" y1="${dy(.05)}" y2="${dy(.05)}" style="stroke: var(--good)" stroke-dasharray="4 4" opacity=".6"/><text x="${DW - 2}" y="${dy(.05) - 5}" text-anchor="end" style="fill: var(--good-ink); font-size: 10.5px">5% goal</text>
+      <polyline fill="none" style="stroke: var(--hl)" stroke-width="2.5" stroke-linejoin="round" points="${rates.map((r, i) => `${dx(i)},${dy(r)}`).join(' ')}"/>
+      ${rates.map((r, i) => `<circle cx="${dx(i)}" cy="${dy(r)}" r="4" style="fill: var(--surface); stroke: var(--hl)" stroke-width="2"><title>${M[i + 5]}: ${pct(r)}</title></circle><text x="${dx(i)}" y="${DH - 4}" text-anchor="middle" style="fill: var(--ink-3); font-size: 10.5px">${M[i + 5]}</text>`).join('')}</svg>`;
+    const top = Object.entries(sep.byReason).sort((a, b) => b[1] - a[1])[0], rs = L.REASONS.find(r => r.k === top[0]);
+    $('#denNote').innerHTML = `${pct(rates[5])} in September. The most common reason was <b>${rs.label.toLowerCase()}</b> (${top[1]} claims). ${rs.k === 'auth' ? 'Getting authorization before the visit prevents most of these.' : rs.k === 'elig' ? 'Checking insurance before each visit prevents most of these.' : 'We are working these with your coder.'}`;
+
+    // Aging
+    const cols = ['var(--seq1)', 'var(--seq2)', 'var(--seq3)', 'var(--serious)', 'var(--crit)'], labels = ['0–30', '31–60', '61–90', '91–120', '120+'];
+    $('#ageBar').innerHTML = c.aging.map((v, i) => `<div class="barx-anim" style="flex: ${v} 1 0; background: ${cols[i]}; animation-delay: ${i * 60}ms" title="${labels[i]} days: ${moneyFull(v)}"></div>`).join('');
+    $('#ageLabels').innerHTML = c.aging.map((v, i) => `<span><b class="block num text-[13px]" style="color: var(--ink)">${money(v)}</b>${labels[i]} days</span>`).join('');
+
+    // Statements
+    $('#stmts').innerHTML = `<thead><tr><th>Month</th><th class="r">Collected</th><th class="r">Our fee</th><th>Sent</th><th class="r"></th></tr></thead><tbody>${c.invoices.slice().reverse().slice(0, 6).map((iv, j) => `<tr>
+        <td class="font-medium">${iv.month} ${iv.year}</td><td class="r num">${moneyFull(iv.collected)}</td><td class="r num muted">${moneyFull(Math.max(iv.fee, c.minimumFee))}</td>
+        <td class="text-[13px] muted">${j === 0 ? c.lastReport : `${iv.month === 'Dec' ? 'Jan' : M[M.indexOf(iv.month) + 1]} 2`}</td>
+        <td class="r"><button class="btn btn-ghost btn-sm" data-stmt="${c.invoices.indexOf(iv)}"><svg width="14" height="14"><use href="#i-download"/></svg>Download</button></td></tr>`).join('')}</tbody>`;
+
+    // Invoice: fee is a percentage of what was collected
+    const iv = c.invoices[last], fee = iv.fee, total = Math.max(fee, c.minimumFee);
+    $('#invTitle').textContent = `September invoice`;
+    $('#invStatus').innerHTML = iv.paid ? chip('good', 'check', 'Paid') : chip('warn', 'clock', 'Due Oct 30');
+    $('#invLines').innerHTML = [
+      ['Collections posted in September', moneyFull(iv.collected)],
+      ['Our fee', `${c.fee.toFixed(1)}% of collections`],
+      ['Fee', moneyFull(fee)],
+      ...(c.minimumFee ? [['Monthly minimum', moneyFull(c.minimumFee)]] : []),
+      ['Patient payments collected by your office', 'not included'],
+    ].map(([l, v]) => `<div class="invoice-line"><span class="muted">${l}</span><span class="num font-medium">${v}</span></div>`).join('') +
+      `<div class="invoice-line" style="border-bottom: 0"><b>Total ${iv.paid ? 'paid' : 'due'}</b><b class="num text-[18px]">${moneyFull(total)}</b></div>`;
+    $('#invNote').textContent = `You pay only on money we collect. Refunds and recoupments taken back by payers are credited on the next invoice. Practice since ${c.since}.`;
+  }
+
+  function answerDrawer(r) {
+    window.CLAIMS.open(r.kind, `<form id="drawerForm" data-answer-form="${r.id}">
+      <div class="d-sec"><p class="text-[13.5px] leading-[1.6]">${esc(r.ask)}</p><p class="text-[12.5px] faint mt-2">Claim <span class="claim-id">${r.claim}</span>, ${moneyFull(r.amt)}, visit ${r.dos} days ago.</p></div>
+      <div class="d-sec grid gap-3">
+        <label class="field">Your answer<textarea class="textarea" style="min-height:120px" name="text" required placeholder="For example: the new member ID is on the attached card"></textarea></label>
+        <label class="file-drop"><svg width="18" height="18"><use href="#i-file"/></svg><span id="fileName">Attach a file: a card image, a visit note or a signed form</span><input type="file" name="file" class="sr-only"></label>
+      </div>
+      <p class="text-[12px] faint flex items-center gap-1.5"><svg width="12" height="12"><use href="#i-lock"/></svg>Sent securely to your billing team. Files are stored with the claim.</p></form>`,
+      { foot: '<button class="btn btn-primary ml-auto" type="submit" form="drawerForm">Send answer</button>' });
+  }
+
+  document.addEventListener('change', e => { if (e.target.name === 'file') $('#fileName').textContent = e.target.files[0]?.name || 'Attach a file'; });
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('[data-answer-form]'); if (!f) return; e.preventDefault();
+    const r = L.REQUESTS.find(x => x.id === f.dataset.answerForm), fd = new FormData(f);
+    r.status = 'answered'; r.answer = { text: fd.get('text'), file: fd.get('file')?.name || '' };
+    L.saveRequests(); L.logAudit(viewer, `Answered ${r.kind.toLowerCase()} request for ${r.claim}`);
+    window.CLAIMS.close(); toast(`Answer sent to ${c.biller}. The claim goes back in their queue today.`); render();
+  });
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-answer]'); if (a) return answerDrawer(L.REQUESTS.find(r => r.id === a.dataset.answer));
+    const t = e.target.closest('[data-rq]'); if (t) { rqTab = t.dataset.rq; $$('[data-rq]').forEach(b => b.setAttribute('aria-selected', b === t)); return render(); }
+    const st = e.target.closest('[data-stmt]'); if (st) {
+      const iv = c.invoices[+st.dataset.stmt], mo = c.months[+st.dataset.stmt];
+      download(`${c.id}-statement-${iv.month}-${iv.year}.csv`, [['Practice', c.name], ['Month', `${iv.month} ${iv.year}`], ['Billed', Math.round(mo.charges)], ['Allowed', Math.round(mo.allowed)], ['Collected', Math.round(mo.collected)], ['Claims', mo.claims], ['Denied', mo.denied], ['Fee rate', c.fee + '%'], ['Fee', Math.round(Math.max(iv.fee, c.minimumFee))]]);
+      L.logAudit(viewer, `Downloaded ${iv.month} ${iv.year} statement`); toast(`${iv.month} ${iv.year} statement downloaded`);
+    }
+  });
+  $('#invDl').addEventListener('click', () => { const iv = c.invoices[last]; download(`${c.id}-invoice-${iv.month}-${iv.year}.csv`, [['Invoice', `${c.name}, ${iv.month} ${iv.year}`], ['Collections', Math.round(iv.collected)], ['Fee rate', c.fee + '%'], ['Fee', Math.round(iv.fee)], ['Minimum', c.minimumFee], ['Total', Math.round(Math.max(iv.fee, c.minimumFee))]]); L.logAudit(viewer, `Downloaded ${iv.month} invoice`); toast('Invoice downloaded'); });
+  render();
+  if (location.hash) setTimeout(() => document.querySelector(location.hash)?.scrollIntoView({ block: 'start' }), 50);
+})();
+</script>
+</body>
+</html>

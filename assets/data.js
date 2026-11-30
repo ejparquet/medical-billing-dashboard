@@ -115,23 +115,28 @@
     { name: 'Ama Mensah', role: 'A/R follow-up', initials: 'AM' },
     { name: 'Luis Ortega', role: 'Payment posting', initials: 'LO' },
   ];
+  const BILLER_OF = { harbor: 'Jordan Pike', north: 'Jordan Pike', willow: 'Jordan Pike', cedar: 'Ama Mensah', lumen: 'Ama Mensah', bayview: 'Luis Ortega', sierra: 'Luis Ortega' };
+  CLIENTS.forEach(c => { c.biller = BILLER_OF[c.id]; });
   Object.values(QUEUE).forEach(list => list.forEach((q, i) => {
-    q.assignee = i % 5 === 0 ? null : TEAM[(i * 7) % TEAM.length].name;
+    // Each practice has one assigned biller; a few claims wait in the team pool for the lead to hand out.
+    q.assignee = i % 6 === 0 ? null : BILLER_OF[q.client.id];
     q.state = 'open';       // open | appeal-submitted | resubmitted | dispute-filed | signoff-requested
     q.activity = [];        // { t, who, what }
   }));
 
   // Workflow changes persist for this browser tab so the dashboard and the full queue agree.
   const KEY = 'll-workflow-v1', AUDIT_KEY = 'll-audit-v1';
-  const ALL = () => [...QUEUE.denials, ...QUEUE.filing, ...QUEUE.under];
-  try {
+  QUEUE.appeals = [];   // filled by data-ext.js
+  const ALL = () => [...QUEUE.denials, ...QUEUE.filing, ...QUEUE.under, ...QUEUE.appeals];
+  const restore = () => { try {
     const saved = JSON.parse(sessionStorage.getItem(KEY) || '{}');
     ALL().forEach(q => { if (saved[q.id]) Object.assign(q, saved[q.id]); });
-  } catch (e) {}
+  } catch (e) {} };
+  restore();
   const persist = () => {
     try {
       const out = {};
-      ALL().forEach(q => { if (q.state !== 'open' || q.activity.length || q.touched) out[q.id] = { state: q.state, assignee: q.assignee, activity: q.activity, touched: true }; });
+      ALL().forEach(q => { if (q.state !== 'open' || q.activity.length || q.touched) out[q.id] = { state: q.state, assignee: q.assignee, activity: q.activity, followDays: q.followDays, appeal: q.appeal, touched: true }; });
       sessionStorage.setItem(KEY, JSON.stringify(out));
     } catch (e) {}
   };
@@ -148,5 +153,5 @@
   };
   const findClaim = id => ALL().find(q => q.id === id);
 
-  window.LEDGER = { MONTHS, YEARS, CLIENTS, PAYERS, REASONS, PROVIDERS, ICD, QUEUE, TEAM, audit, logAudit, persist, findClaim, ALL };
+  window.LEDGER = { MONTHS, YEARS, CLIENTS, PAYERS, REASONS, PROVIDERS, ICD, QUEUE, TEAM, BILLER_OF, FIRST, LAST, audit, logAudit, persist, restore, findClaim, ALL };
 })();

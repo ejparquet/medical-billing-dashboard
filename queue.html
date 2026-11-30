@@ -12,20 +12,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/glass.css">
 </head>
-<body>
+<body data-page="queue">
 <div class="canvas-bg" aria-hidden="true"></div>
 <script src="assets/icons.js"></script>
 
 <div class="page">
-  <header class="flex items-center gap-3 no-print">
-    <a href="glass.html" class="round-btn" aria-label="Back to the dashboard"><svg><use href="#i-back"/></svg></a>
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="glass.html">Dashboard</a><span aria-hidden="true">/</span><span style="color: var(--ink)">Work queue</span></nav>
-    <div class="ml-auto flex items-center gap-2" id="topRight"></div>
-  </header>
+  <header id="appbar" class="no-print"></header>
 
   <section class="mt-8 flex flex-wrap items-end gap-5">
     <div class="min-w-0">
-      <h1 class="font-display text-[44px] sm:text-[60px]">Work queue</h1>
+      <span class="scope-note" id="scopeNote"></span>
+      <h1 class="page-title font-display mt-3">Work queue</h1>
       <p class="muted mt-3 text-[15px]" id="summary"></p>
     </div>
     <div class="ml-auto flex flex-wrap gap-2">
@@ -38,6 +35,7 @@
       <button role="tab" data-tab="denials">Appeals due</button>
       <button role="tab" data-tab="filing">Filing limits</button>
       <button role="tab" data-tab="under">Underpaid</button>
+      <button role="tab" data-tab="appeals">Appeals sent</button>
     </div>
     <label class="search-pill"><svg width="16" height="16"><use href="#i-search"/></svg><input type="search" id="q" placeholder="Search claims" aria-label="Search the queue"></label>
     <label class="sr-only" for="fClient">Practice</label><select id="fClient" class="fchip-select"></select>
@@ -67,26 +65,33 @@
 <div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
 
 <script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
 <script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
 <script src="assets/claims.js"></script>
 <script>
 (() => {
   const { QUEUE, CLIENTS, PAYERS, TEAM, logAudit, persist } = window.LEDGER;
-  const { $, $$, money, moneyFull, pct, esc, chip, dayStr, mask, param, toast, download, initTheme, themeSwitchHtml } = window.UI;
-  $('#topRight').innerHTML = themeSwitchHtml; initTheme();
+  const { $, $$, money, moneyFull, pct, esc, chip, dayStr, mask, param, toast, download } = window.UI;
+  const R = window.ROLES, me = R.me, ME = me.name, lead = ['manager', 'owner'].includes(me.role);
+  R.mountAppBar('queue');
+  const SCOPE = R.scope();
+  $('#scopeNote').innerHTML = `<svg><use href="#i-lock"/></svg>${SCOPE.length === CLIENTS.length ? 'All 7 practices' : SCOPE.map(c => c.short).join(', ') + ' only'}`;
 
-  const state = { tab: ['denials', 'filing', 'under'].includes(param('tab')) ? param('tab') : 'denials', client: param('client') || 'all', q: (param('q') || '').toLowerCase(), payer: param('payer') || 'all', owner: 'all', status: 'open', sort: null, dir: -1, picked: new Set() };
-  const TITLES = { denials: 'appeals', filing: 'claims near their filing limit', under: 'underpayments' };
+  const state = { tab: ['denials', 'filing', 'under', 'appeals'].includes(param('tab')) ? param('tab') : 'denials', client: R.scopeIds.includes(param('client')) ? param('client') : 'all', q: (param('q') || '').toLowerCase(), payer: param('payer') || 'all', owner: param('owner') || (me.role === 'biller' ? ME : 'all'), status: 'open', sort: null, dir: -1, picked: new Set() };
+  const TITLES = { denials: 'appeals to file', filing: 'claims near their filing limit', under: 'underpayments', appeals: 'appeals sent' };
   const STATE_LABEL = { 'appeal-submitted': 'Appeal sent', resubmitted: 'Resubmitted', 'dispute-filed': 'Dispute filed', 'signoff-requested': 'Sign-off requested' };
   const initials = n => n.split(' ').map(w => w[0]).join('').slice(0, 2);
   const deadline = d => d <= 7 ? chip('crit', 'alert', `${d}d left`) : d <= 21 ? chip('serious', 'clock', `${d}d left`) : d <= 35 ? chip('warn', 'clock', `${d}d left`) : chip('neutral', 'clock', `${d}d left`);
 
   $('#q').value = state.q;
-  $('#fClient').innerHTML = '<option value="all">All practices</option>' + CLIENTS.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-  $('#fClient').value = CLIENTS.some(c => c.id === state.client) ? state.client : 'all';
+  $('#fClient').innerHTML = '<option value="all">All your practices</option>' + SCOPE.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  $('#fClient').value = state.client;
   $('#fPayer').innerHTML = '<option value="all">All payers</option>' + PAYERS.map(p => `<option>${p.n}</option>`).join('');
   $('#fPayer').value = PAYERS.some(p => p.n === state.payer) ? state.payer : 'all';
-  $('#fOwner').innerHTML = '<option value="all">Any owner</option><option value="none">Unassigned</option>' + TEAM.map(t => `<option>${t.name}</option>`).join('');
+  $('#fOwner').innerHTML = (me.role === 'biller' ? `<option value="${ME}">Mine</option>` : '') + '<option value="all">Any owner</option><option value="none">Unassigned</option>' + TEAM.filter(t => me.role !== 'biller' || t.name !== ME).map(t => `<option>${t.name}</option>`).join('');
+  $('#fOwner').value = state.owner;
+  if (!lead) $('#bulk').hidden = true;
   $('#bulkOwner').innerHTML = TEAM.map(t => `<option>${t.name}</option>`).join('') + '<option value="">Unassigned</option>';
 
   // Column definitions per queue: [header, cell(q), sort value(q), align]
@@ -112,15 +117,22 @@
       ['Short by', q => `<b class="num" style="color: var(--crit-ink)">${moneyFull(q.contracted - q.paid)}</b>`, q => q.contracted - q.paid, 'r'],
       ['Paid on', q => `<span class="num muted">${dayStr(-q.paidAgo)}</span>`, q => -q.paidAgo],
     ],
+    appeals: [
+      ['Denial', q => `<div class="font-medium">${q.reason.label}</div><div class="claim-id">${q.reason.code} · level ${q.appeal.level}</div>`, q => q.reason.label],
+      ['Billed', q => `<b class="num">${moneyFull(q.amt)}</b>`, q => q.amt, 'r'],
+      ['Sent', q => `<span class="num muted">${q.filedAgo}d ago</span>`, q => q.filedAgo, 'r'],
+      ['Progress', q => `<div class="w-28"><span class="stages ${q.appeal.outcome === 'upheld' ? 'lost' : q.appeal.outcome === 'partial' ? 'part' : q.appeal.outcome ? 'won' : ''}">${window.LEDGER.STAGES.map((_, i) => `<i class="${i <= q.appeal.stage ? 'on' : ''}"></i>`).join('')}</span><span class="text-[12px] faint">${q.appeal.outcome ? { overturned: 'Overturned', partial: 'Partly paid', upheld: 'Upheld' }[q.appeal.outcome] : window.LEDGER.STAGES[q.appeal.stage]}</span></div>`, q => q.appeal.stage],
+      ['Recovered', q => q.appeal.recovered ? `<b class="num" style="color: var(--good-ink)">${moneyFull(q.appeal.recovered)}</b>` : '<span class="faint">–</span>', q => q.appeal.recovered, 'r'],
+    ],
   };
-  const DEFAULT_SORT = { denials: 3, filing: 4, under: 3 };
+  const DEFAULT_SORT = { denials: 3, filing: 4, under: 3, appeals: 2 };
 
   const rows = () => {
-    let list = QUEUE[state.tab].filter(q =>
+    let list = QUEUE[state.tab].filter(q => R.inScope(q) &&
       (state.client === 'all' || q.client.id === state.client) &&
       (state.payer === 'all' || q.payer.n === state.payer) &&
       (state.owner === 'all' || (state.owner === 'none' ? !q.assignee : q.assignee === state.owner)) &&
-      (state.status === 'all' || (state.status === 'open' ? q.state === 'open' : q.state !== 'open' || q.activity.length)) &&
+      (state.status === 'all' || state.tab === 'appeals' ? state.status === 'all' || (state.status === 'open' ? !q.appeal.outcome : q.activity.length) : (state.status === 'open' ? q.state === 'open' : q.state !== 'open' || q.activity.length)) &&
       (!state.q || [q.claim, q.client.name, q.payer.n, q.reason?.label, q.status, q.cpt].join(' ').toLowerCase().includes(state.q)));
     const ci = state.sort ?? DEFAULT_SORT[state.tab], key = COLS[state.tab][ci][2];
     return list.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * state.dir; });
@@ -130,16 +142,16 @@
     $$('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === state.tab));
     const list = rows(), cols = COLS[state.tab], ci = state.sort ?? DEFAULT_SORT[state.tab];
     state.picked.forEach(id => { if (!list.some(q => q.id === id)) state.picked.delete(id); });
-    const value = state.tab === 'denials' ? list.reduce((a, q) => a + q.amt * .56 * q.win, 0) : state.tab === 'filing' ? list.reduce((a, q) => a + q.amt, 0) : list.reduce((a, q) => a + q.contracted - q.paid, 0);
-    $('#summary').innerHTML = `<b class="num" style="color: var(--ink)">${list.length}</b> ${TITLES[state.tab]}, worth <b class="num" style="color: var(--ink)">${moneyFull(value)}</b>${state.tab === 'denials' ? ' in expected recovery' : state.tab === 'filing' ? ' at risk' : ' in recoverable variance'}.`;
+    const value = state.tab === 'denials' ? list.reduce((a, q) => a + q.amt * .56 * q.win, 0) : state.tab === 'filing' ? list.reduce((a, q) => a + q.amt, 0) : state.tab === 'appeals' ? list.reduce((a, q) => a + q.appeal.recovered, 0) : list.reduce((a, q) => a + q.contracted - q.paid, 0);
+    $('#summary').innerHTML = state.tab === 'appeals' ? `<b class="num" style="color: var(--ink)">${list.length}</b> appeals sent, <b class="num" style="color: var(--ink)">${list.filter(q => !q.appeal.outcome).length}</b> waiting on a decision. <b class="num" style="color: var(--good-ink)">${moneyFull(value)}</b> recovered so far.` : `<b class="num" style="color: var(--ink)">${list.length}</b> ${TITLES[state.tab]}, worth <b class="num" style="color: var(--ink)">${moneyFull(value)}</b>${state.tab === 'denials' ? ' in expected recovery' : state.tab === 'filing' ? ' at risk' : ' in recoverable variance'}.`;
     const allOn = list.length && list.every(q => state.picked.has(q.id));
     $('#table').innerHTML = `<thead><tr>
-        <th class="pick-cell"><input type="checkbox" id="pickAll" aria-label="Select all" ${allOn ? 'checked' : ''}></th>
+        ${lead ? `<th class="pick-cell"><input type="checkbox" id="pickAll" aria-label="Select all" ${allOn ? 'checked' : ''}></th>` : '<th class="w-4"></th>'}
         <th>Claim</th><th>Patient</th><th>Practice / payer</th>
         ${cols.map(([h, , , al], i) => `<th class="${al || ''}"><button class="th-sort" data-sort="${i}" ${i === ci ? `aria-sort="${state.dir > 0 ? 'ascending' : 'descending'}"` : ''}>${h}</button></th>`).join('')}
         <th>Owner</th><th>Status</th><th class="pr-5 sm:pr-6"></th></tr></thead>
       <tbody>${list.map(q => `<tr class="expandable" tabindex="0" data-row="${q.id}" aria-label="Open claim ${q.claim}">
-        <td class="pick-cell"><input type="checkbox" data-pick="${q.id}" aria-label="Select ${q.claim}" ${state.picked.has(q.id) ? 'checked' : ''}></td>
+        ${lead ? `<td class="pick-cell"><input type="checkbox" data-pick="${q.id}" aria-label="Select ${q.claim}" ${state.picked.has(q.id) ? 'checked' : ''}></td>` : '<td></td>'}
         <td class="claim-id">${q.claim}</td>
         <td class="phi">${esc(mask(q.patient))}</td>
         <td><div class="font-medium">${q.client.short}</div><div class="text-[12px] faint">${q.payer.n}</div></td>
@@ -148,13 +160,13 @@
         <td>${STATE_LABEL[q.state] ? `<span class="state-pill">${STATE_LABEL[q.state]}</span>` : '<span class="faint text-[12.5px]">Not started</span>'}</td>
         <td class="pr-5 sm:pr-6 r"><button class="btn btn-ghost btn-sm" data-claim-act="open" data-id="${q.id}">View claim</button></td>
       </tr>`).join('') || `<tr><td colspan="${cols.length + 7}" class="text-center py-12 faint">No claims match these filters. Try “Everything” under status, or clear the search.</td></tr>`}</tbody>`;
-    const key = q => state.tab === 'denials' ? `<b class="num">${moneyFull(q.amt * .56 * q.win)}</b><span class="faint"> expected</span>` : state.tab === 'filing' ? `<b class="num">${moneyFull(q.amt)}</b><span class="faint"> at risk</span>` : `<b class="num" style="color: var(--crit-ink)">${moneyFull(q.contracted - q.paid)}</b><span class="faint"> short</span>`;
+    const key = q => state.tab === 'appeals' ? `<b class="num">${moneyFull(q.amt)}</b><span class="faint"> billed</span>` : state.tab === 'denials' ? `<b class="num">${moneyFull(q.amt * .56 * q.win)}</b><span class="faint"> expected</span>` : state.tab === 'filing' ? `<b class="num">${moneyFull(q.amt)}</b><span class="faint"> at risk</span>` : `<b class="num" style="color: var(--crit-ink)">${moneyFull(q.contracted - q.paid)}</b><span class="faint"> short</span>`;
     $('#cards').innerHTML = list.map(q => `<li class="q-card">
-        <label class="q-pick"><input type="checkbox" data-pick="${q.id}" aria-label="Select ${q.claim}" ${state.picked.has(q.id) ? 'checked' : ''}></label>
+        ${lead ? `<label class="q-pick"><input type="checkbox" data-pick="${q.id}" aria-label="Select ${q.claim}" ${state.picked.has(q.id) ? 'checked' : ''}></label>` : ''}
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2"><b class="font-semibold text-[14px] truncate">${q.client.short}</b><span class="text-[12.5px] faint truncate">${q.payer.n}</span></div>
-          <div class="text-[12.5px] muted mt-0.5 truncate">${state.tab === 'denials' ? q.reason.label : state.tab === 'filing' ? q.status : 'CPT ' + q.cpt} <span class="claim-id">${q.claim}</span></div>
-          <div class="flex flex-wrap items-center gap-2 mt-2 text-[13px]">${key(q)}${STATE_LABEL[q.state] ? `<span class="state-pill">${STATE_LABEL[q.state]}</span>` : state.tab === 'under' ? '' : deadline(q.daysLeft)}</div>
+          <div class="text-[12.5px] muted mt-0.5 truncate">${state.tab === 'denials' || state.tab === 'appeals' ? q.reason.label : state.tab === 'filing' ? q.status : 'CPT ' + q.cpt} <span class="claim-id">${q.claim}</span></div>
+          <div class="flex flex-wrap items-center gap-2 mt-2 text-[13px]">${key(q)}${STATE_LABEL[q.state] ? `<span class="state-pill">${state.tab === 'appeals' ? (q.appeal.outcome || window.LEDGER.STAGES[q.appeal.stage]) : STATE_LABEL[q.state]}</span>` : state.tab === 'under' ? '' : deadline(q.daysLeft)}</div>
           <div class="flex items-center gap-2 mt-3">${q.assignee ? `<span class="assignee"><i>${initials(q.assignee)}</i>${q.assignee.split(' ')[0]}</span>` : '<span class="assignee faint">Unassigned</span>'}<button class="btn btn-ghost btn-sm ml-auto" data-claim-act="open" data-id="${q.id}">View claim</button></div>
         </div></li>`).join('') || `<li class="px-5 py-10 text-center faint text-[13.5px]">No claims match these filters. Try “Everything” under status, or clear the search.</li>`;
     $('#bulk').classList.toggle('on', state.picked.size > 0);
@@ -168,7 +180,7 @@
   };
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-tab]'); if (t) { state.tab = t.dataset.tab; state.sort = null; state.dir = -1; state.picked.clear(); history.replaceState(null, '', `?tab=${state.tab}&client=${state.client}`); return render(); }
+    const t = e.target.closest('[data-tab]'); if (t) { state.tab = t.dataset.tab; state.sort = null; state.dir = -1; state.picked.clear(); history.replaceState(null, '', `?tab=${state.tab}&client=${state.client}`); if (state.tab === 'appeals') { state.status = 'all'; $('#fState').value = 'all'; } return render(); }
     const s = e.target.closest('[data-sort]'); if (s) { const i = +s.dataset.sort, cur = state.sort ?? DEFAULT_SORT[state.tab]; state.dir = i === cur ? -state.dir : -1; state.sort = i; return render(); }
   });
   document.addEventListener('change', e => {
@@ -180,18 +192,18 @@
   $('#q').addEventListener('input', e => { state.q = e.target.value.trim().toLowerCase(); render(); });
   $('#bulkAssign').addEventListener('click', () => {
     const who = $('#bulkOwner').value || null, list = QUEUE[state.tab].filter(q => state.picked.has(q.id));
-    list.forEach(q => { q.assignee = who; q.touched = true; q.activity.push({ t: new Date().toTimeString().slice(0, 5), who: 'Dana Reyes', what: who ? `Assigned to ${who}` : 'Left unassigned' }); });
-    persist(); logAudit('Dana Reyes', `Assigned ${list.length} claims to ${who || 'nobody'}`);
+    list.forEach(q => { q.assignee = who; q.touched = true; q.activity.push({ t: new Date().toTimeString().slice(0, 5), who: ME, what: who ? `Assigned to ${who}` : 'Left unassigned' }); });
+    persist(); logAudit(ME, `Assigned ${list.length} claims to ${who || 'nobody'}`);
     state.picked.clear(); render(); toast(`${list.length} claim${list.length === 1 ? '' : 's'} assigned to ${who || 'nobody'}`);
   });
   $('#bulkExport').addEventListener('click', () => {
     const list = rows().filter(q => state.picked.has(q.id));
-    download(`work-queue-${state.tab}-selected.csv`, exportRows(list)); logAudit('Dana Reyes', `Downloaded ${list.length} ${TITLES[state.tab]} (no patient details)`);
+    download(`work-queue-${state.tab}-selected.csv`, exportRows(list)); logAudit(ME, `Downloaded ${list.length} ${TITLES[state.tab]} (no patient details)`);
     toast(`Downloaded ${list.length} claims, without patient details`);
   });
   $('#bulkClear').addEventListener('click', () => { state.picked.clear(); render(); });
   $('#exportAll').addEventListener('click', () => {
-    const list = rows(); download(`work-queue-${state.tab}.csv`, exportRows(list)); logAudit('Dana Reyes', `Downloaded ${list.length} ${TITLES[state.tab]} (no patient details)`);
+    const list = rows(); download(`work-queue-${state.tab}.csv`, exportRows(list)); logAudit(ME, `Downloaded ${list.length} ${TITLES[state.tab]} (no patient details)`);
     toast(`Downloaded ${list.length} claims, without patient details`);
   });
 

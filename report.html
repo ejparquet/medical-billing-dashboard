@@ -27,23 +27,18 @@
   .focus-list .n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 99px; font-size: 12px; font-weight: 700; background: var(--hl-soft); color: var(--hl); }
 </style>
 </head>
-<body>
+<body data-page="reports">
 <div class="canvas-bg" aria-hidden="true"></div>
 <script src="assets/icons.js"></script>
 
 <div class="page">
-  <header class="flex flex-wrap items-center gap-3 no-print">
-    <a href="glass.html" class="round-btn" aria-label="Back to the dashboard"><svg><use href="#i-back"/></svg></a>
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="glass.html">Dashboard</a><span aria-hidden="true">/</span><span style="color: var(--ink)">Client report</span></nav>
-    <div class="ml-auto flex flex-wrap items-center gap-2">
-      <label class="sr-only" for="pick">Practice</label>
-      <select id="pick" class="fchip-select"></select>
-      <div id="themeSlot"></div>
-    </div>
-  </header>
+  <header id="appbar" class="no-print"></header>
 
   <div class="card p-4 sm:p-5 mt-6 flex flex-wrap items-center gap-3 no-print send-bar">
+    <label class="sr-only" for="pick">Practice</label>
+    <select id="pick" class="fchip-select"></select>
     <p class="text-[13.5px] muted mr-auto" id="sendState"></p>
+    <a class="btn btn-ghost" id="portalLink" href="portal.html"><svg width="15" height="15"><use href="#i-eye"/></svg>See it in their portal</a>
     <label class="check-row py-2"><input type="checkbox" id="schedule">Send automatically on the 2nd of each month</label>
     <button class="btn btn-ghost" id="print"><svg width="15" height="15"><use href="#i-printer"/></svg>Print or save PDF</button>
     <button class="btn btn-primary" id="send"><svg width="15" height="15"><use href="#i-send"/></svg>Send to practice</button>
@@ -55,14 +50,16 @@
 <div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
 
 <script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
 <script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
 <script src="assets/claims.js"></script>
 <script>
 (() => {
   const { CLIENTS, PAYERS, REASONS, MONTHS, YEARS, QUEUE, logAudit } = window.LEDGER;
   const { $, money, moneyK, moneyFull, pct, chip, esc, dayStr, param, toast, initTheme, themeSwitchHtml } = window.UI;
   const { open: openDrawer, close: closeDrawer, claimDrawer, deadlineChip, statePill } = window.CLAIMS;
-  $('#themeSlot').innerHTML = themeSwitchHtml; initTheme();
+  const ME = window.ROLES.me.name; window.ROLES.mountAppBar('reports');
 
   const M = 10; // September 2026: the last complete month
   let id = CLIENTS.some(c => c.id === param('client')) ? param('client') : 'all';
@@ -74,6 +71,7 @@
 
   function render() {
     const one = CLIENTS.find(c => c.id === id), cs = one ? [one] : CLIENTS, name = one ? one.name : 'All practices';
+    $('#portalLink').href = `portal.html?client=${one ? one.id : 'cedar'}`; $('#portalLink').hidden = !one;
     const sum = (k, m = M) => cs.reduce((a, c) => a + c.months[m][k], 0);
     const coll = sum('collected'), prev = sum('collected', M - 1), allowed = sum('allowed');
     const den = sum('denied') / sum('claims'), denPrev = sum('denied', M - 1) / sum('claims', M - 1);
@@ -169,7 +167,7 @@
   }
 
   $('#pick').addEventListener('change', e => { id = e.target.value; history.replaceState(null, '', `?client=${id}`); render(); });
-  $('#print').addEventListener('click', () => { logAudit('Dana Reyes', `Printed or saved the ${$('#pick').selectedOptions[0].text} report`); window.print(); });
+  $('#print').addEventListener('click', () => { logAudit(ME, `Printed or saved the ${$('#pick').selectedOptions[0].text} report`); window.print(); });
   const LISTS = { denials: 'Open appeals', filing: 'Claims near their filing limit', under: 'Underpayments' };
   function workDrawer(k) {
     const one = CLIENTS.find(c => c.id === id), ids = one ? [one.id] : CLIENTS.map(c => c.id);
@@ -195,7 +193,7 @@ Your month-end billing report for September 2026 is attached. It covers collecti
 
 Reply here with any questions.
 
-Dana Reyes
+${ME}
 Ledgerline</textarea></label>
         <label class="check-row"><input type="checkbox" name="pdf" checked>Attach the report as a PDF (no patient details)</label>
         <label class="check-row"><input type="checkbox" name="schedule" ${$('#schedule').checked ? 'checked' : ''}>Send it automatically on the 2nd of each month</label>
@@ -214,7 +212,7 @@ Ledgerline</textarea></label>
     const one = CLIENTS.find(c => c.id === id), fd = new FormData(e.target);
     sent[id] = new Date().toTimeString().slice(0, 5);
     try { localStorage.setItem('ll-schedule-' + id, fd.get('schedule') ? '1' : '0'); } catch (err) {}
-    logAudit('Dana Reyes', `Sent September report for ${one ? one.name : 'all practices'} through the client portal`);
+    logAudit(ME, `Sent September report for ${one ? one.name : 'all practices'} through the client portal`);
     closeDrawer(); render(); toast(`Report sent to ${one ? one.contact : `${CLIENTS.length} practice contacts`} through the secure portal`);
   });
   window.CLAIMS.onChange(render);

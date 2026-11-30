@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline Payments</title>
+<meta name="description" content="Post remittances, work posting exceptions, reconcile deposits for month-end close, and manage patient balances.">
+<script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/glass.css">
+</head>
+<body data-page="payments">
+<div class="canvas-bg" aria-hidden="true"></div>
+<script src="assets/icons.js"></script>
+
+<div class="page">
+  <header id="appbar" class="no-print"></header>
+
+  <section class="mt-9 flex flex-wrap items-end gap-5">
+    <div class="min-w-0">
+      <span class="scope-note" id="scopeNote"></span>
+      <h1 class="page-title font-display mt-3">Payments</h1>
+      <p class="muted mt-3 text-[15px] max-w-[70ch] leading-[1.6]" id="summary"></p>
+    </div>
+  </section>
+
+  <div class="tabs-line mt-7" role="tablist" aria-label="Views">
+    <button role="tab" data-tab="eras">Remittances to post</button>
+    <button role="tab" data-tab="close">Month-end close</button>
+    <button role="tab" data-tab="patients">Patient balances</button>
+  </div>
+
+  <!-- ERAs -->
+  <section data-view="eras" class="mt-6">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="eraKpis"></div>
+    <div class="card mt-5 overflow-hidden">
+      <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
+        <div><h2 class="sec-title">Electronic remittances (835)</h2><p class="text-[12.5px] faint mt-0.5">Clean lines post automatically. Exceptions need a person: a payment below contract, no matching claim, or money sent to the wrong practice.</p></div>
+        <button class="btn btn-primary btn-sm ml-auto" id="postAll"></button>
+      </div>
+      <div class="tbl-wrap"><table class="tbl min-w-[880px]" id="eraTbl"></table></div>
+    </div>
+  </section>
+
+  <!-- Close -->
+  <section data-view="close" class="mt-6" hidden>
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div class="card xl:col-span-8 overflow-hidden min-w-0">
+        <div class="px-5 sm:px-6 pt-5 pb-4 border-b" style="border-color: var(--line)"><h2 class="sec-title">October deposits against remittances</h2><p class="text-[12.5px] faint mt-0.5">Every bank deposit should match an ERA, and every ERA should be fully posted.</p></div>
+        <div class="tbl-wrap"><table class="tbl min-w-[760px]" id="closeTbl"></table></div>
+      </div>
+      <div class="xl:col-span-4 flex flex-col gap-5">
+        <div class="card p-5 sm:p-6">
+          <h2 class="sec-title">Ready to close October?</h2>
+          <ul class="flex flex-col gap-3 mt-4" id="closeChecks"></ul>
+          <button class="btn btn-primary w-full justify-center mt-5" id="closeMonth"></button>
+          <p class="text-[12px] faint mt-3 leading-[1.5]">Closing locks October’s posted payments, so the client reports and invoices use final numbers.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Patient balances -->
+  <section data-view="patients" class="mt-6" hidden>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="ptKpis"></div>
+    <div class="card mt-5 overflow-hidden">
+      <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
+        <div><h2 class="sec-title">What patients owe</h2><p class="text-[12.5px] faint mt-0.5">Statements go out every 30 days. After three statements and a final notice, a balance can go to collections if the practice approves.</p></div>
+        <div class="seg ml-auto" role="tablist" aria-label="Status" id="ptSeg"></div>
+      </div>
+      <div class="tbl-wrap"><table class="tbl min-w-[820px]" id="ptTbl"></table></div>
+    </div>
+  </section>
+</div>
+
+<div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
+<script src="assets/claims.js"></script>
+<script>
+(() => {
+  const L = window.LEDGER, R = window.ROLES, me = R.me;
+  const { $, $$, moneyFull, money, pct, esc, chip, mask, toast } = window.UI;
+  R.mountAppBar('payments');
+  const sc = R.scope();
+  $('#scopeNote').innerHTML = `<svg><use href="#i-lock"/></svg>${sc.length === L.CLIENTS.length ? 'All 7 practices' : sc.map(c => c.short).join(', ') + ' only'}`;
+  const want = location.hash.slice(1);
+  const state = { tab: ['eras', 'close', 'patients'].includes(want) ? want : me.role === 'owner' ? 'close' : 'eras', pt: 'all' };
+  const eras = () => L.ERAS.filter(R.inScope);
+  const money2 = v => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const stat = (l, v, s) => `<div class="stat"><span>${l}</span><b class="num">${v}</b>${s ? `<span class="block mt-1 text-[12px] faint">${s}</span>` : ''}</div>`;
+
+  function renderEras() {
+    const xs = eras(), ready = xs.filter(e => e.status === 'ready'), ex = xs.filter(e => e.status === 'exceptions');
+    $('#summary').innerHTML = `<b class="num" style="color: var(--ink)">${xs.length}</b> remittances in the last three days, worth <b class="num" style="color: var(--ink)">${moneyFull(xs.reduce((a, e) => a + e.amount, 0))}</b>. ${ex.length ? `<b style="color: var(--crit-ink)">${ex.reduce((a, e) => a + e.exceptions, 0)} lines need a person.</b>` : 'No exceptions.'}`;
+    $('#eraKpis').innerHTML = stat('Received', money(xs.reduce((a, e) => a + e.amount, 0)), `${xs.length} ERAs`) + stat('Posted', money(xs.filter(e => e.status === 'posted').reduce((a, e) => a + e.amount, 0)), `${xs.filter(e => e.status === 'posted').length} ERAs`) + stat('Ready to post', money(ready.reduce((a, e) => a + e.amount, 0)), `${ready.length} ERAs, all lines clean`) + stat('Exceptions', ex.reduce((a, e) => a + e.exceptions, 0), `in ${ex.length} ERAs`);
+    $('#postAll').textContent = ready.length ? `Post ${ready.length} clean ERAs` : 'Nothing ready to post';
+    $('#postAll').disabled = !ready.length;
+    const st = e => e.status === 'posted' ? chip('good', 'check', 'Posted') : e.status === 'ready' ? chip('neutral', 'hourglass', 'Ready to post') : chip('crit', 'alert', `${e.exceptions} exception${e.exceptions === 1 ? '' : 's'}`);
+    $('#eraTbl').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">ERA</th><th>Practice / payer</th><th>Received</th><th>Payment</th><th class="r">Claims</th><th class="r">Amount</th><th>Status</th><th class="pr-5"></th></tr></thead><tbody>${xs.map(e => `<tr class="expandable" tabindex="0" data-era="${e.id}">
+        <td class="pl-5 sm:pl-6 claim-id">${e.id}</td><td><div class="font-medium">${e.client.short}</div><div class="text-[12px] faint">${e.payer.n}</div></td>
+        <td class="text-[13px] muted">${e.received}</td><td class="claim-id">${e.trace}</td><td class="r num">${e.claims}</td><td class="r num font-semibold">${money2(e.amount)}</td>
+        <td>${st(e)}</td><td class="pr-5 r">${e.status === 'ready' ? `<button class="btn btn-ghost btn-sm" data-post="${e.id}">Post</button>` : e.status === 'exceptions' ? `<button class="btn btn-primary btn-sm" data-era-open="${e.id}">Work exceptions</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No remittances for these practices.</td></tr>'}</tbody>`;
+  }
+
+  function eraDrawer(e) {
+    const bad = e.lines.filter(l => l.bad);
+    window.CLAIMS.open(e.id, `<div class="d-sec"><div class="stat-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))"><div class="stat"><span>Amount</span><b class="num" style="font-size:17px">${money2(e.amount)}</b></div><div class="stat"><span>Claims</span><b class="num">${e.claims}</b></div><div class="stat"><span>Exceptions</span><b class="num" style="${bad.length ? 'color: var(--crit-ink)' : ''}">${bad.length}</b></div></div>
+        <p class="text-[12.5px] muted mt-3">${e.payer.n} for ${e.client.name}, ${e.trace}, received ${e.received.toLowerCase()}.</p></div>
+      <div class="d-sec"><h4>Lines</h4><table class="tbl"><thead><tr><th>Claim</th><th class="r">Allowed</th><th class="r">Paid</th><th>Adjustment</th></tr></thead><tbody>${e.lines.map((l, i) => `<tr><td><span class="claim-id">${l.claim}</span><div class="text-[12px] faint">CPT ${l.cpt}</div></td><td class="r num">${moneyFull(l.allowed)}</td><td class="r num ${l.bad ? '' : ''}" style="${l.bad ? 'color: var(--crit-ink); font-weight: 600' : ''}">${moneyFull(l.paid)}</td>
+        <td class="text-[12.5px]">${l.bad ? `<b style="color: var(--crit-ink)">${l.adj}</b><div class="flex flex-wrap gap-1.5 mt-1.5"><button class="btn btn-ghost btn-sm" data-line="${e.id}|${i}|resolve">${l.adj.startsWith('CO-45') ? 'Send to underpaid' : l.adj.startsWith('No matching') ? 'Match to claim' : l.adj.startsWith('Paid to wrong') ? 'Request refund' : 'Bill patient'}</button></div>` : `<span class="muted">${l.adj}</span>`}</td></tr>`).join('')}</tbody></table>
+        ${e.claims > e.lines.length ? `<p class="text-[12px] faint mt-3">${e.claims - e.lines.length} more lines posted cleanly.</p>` : ''}</div>`,
+      { wide: true, foot: bad.length ? `<p class="text-[12.5px] faint">Clean lines are already posted. The ERA closes when every exception is worked.</p>` : `<button class="btn btn-primary ml-auto" data-post="${e.id}" ${e.status === 'posted' ? 'disabled' : ''}>${e.status === 'posted' ? 'Posted' : 'Post ERA'}</button>` });
+  }
+
+  function renderClose() {
+    const rows = L.DEPOSITS, tot = k => rows.reduce((a, d) => a + d[k], 0);
+    const status = d => d.done ? chip('good', 'check', 'Reconciled') : d.deposited === 0 ? chip('crit', 'alert', 'No deposit') : d.deposited < d.era ? chip('serious', 'alert', 'Deposit short') : d.posted < d.era ? chip('warn', 'hourglass', 'Not fully posted') : chip('good', 'check', 'Matched');
+    const open = rows.filter(d => !d.done && (d.deposited !== d.era || d.posted < d.era));
+    if (state.tab === 'close') $('#summary').innerHTML = `October deposits total <b class="num" style="color: var(--ink)">${moneyFull(tot('deposited'))}</b> against <b class="num" style="color: var(--ink)">${moneyFull(tot('era'))}</b> in remittances. ${open.length ? `<b style="color: var(--crit-ink)">${open.length} days</b> need reconciling before the month can close.` : 'Every day matches.'}`;
+    $('#closeTbl').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Day</th><th class="r">Bank deposit</th><th class="r">ERA total</th><th class="r">Posted</th><th class="r">Difference</th><th>Status</th><th class="pr-5"></th></tr></thead><tbody>${rows.map((d, i) => { const diff = d.deposited - d.era, unposted = d.era - d.posted; const ok = d.done || (!diff && !unposted);
+      return `<tr class="recon-row"><td class="pl-5 sm:pl-6 font-medium">${d.date}</td><td class="r num">${moneyFull(d.deposited)}</td><td class="r num">${moneyFull(d.era)}</td><td class="r num ${unposted ? '' : 'muted'}">${moneyFull(d.posted)}</td>
+        <td class="r num ${diff < 0 ? 'var-neg' : 'muted'}">${diff ? moneyFull(diff).replace('$-', '−$') : unposted ? `<span style="color: var(--warn-ink)">${moneyFull(unposted)} unposted</span>` : '–'}</td><td>${status(d)}</td>
+        <td class="pr-5 r">${ok ? '' : `<button class="btn btn-ghost btn-sm" data-recon="${i}">Reconcile</button>`}</td></tr>`; }).join('')}
+      <tr><td class="pl-5 sm:pl-6 font-semibold">October</td><td class="r num font-semibold">${moneyFull(tot('deposited'))}</td><td class="r num font-semibold">${moneyFull(tot('era'))}</td><td class="r num font-semibold">${moneyFull(tot('posted'))}</td><td class="r num font-semibold">${moneyFull(tot('deposited') - tot('era'))}</td><td colspan="2"></td></tr></tbody>`;
+    const checks = [
+      [!open.some(d => d.deposited !== d.era), 'Every deposit matches its remittances'],
+      [!open.some(d => d.posted < d.era), 'Every remittance is fully posted'],
+      [!L.ERAS.some(e => e.status === 'exceptions'), 'No posting exceptions left'],
+      [true, 'Patient payments from the practices are logged'],
+    ];
+    $('#closeChecks').innerHTML = checks.map(([ok, l]) => `<li class="flex items-start gap-3 text-[13.5px]"><span class="step-dot ${ok ? 'done' : ''}">${ok ? '<svg width="12" height="12"><use href="#i-check"/></svg>' : '<svg width="12" height="12"><use href="#i-dot"/></svg>'}</span><span class="${ok ? 'muted' : ''} pt-0.5">${l}</span></li>`).join('');
+    const can = checks.every(c => c[0]);
+    $('#closeMonth').textContent = L.closed ? 'October is closed' : can ? 'Close October' : `${checks.filter(c => !c[0]).length} items left before closing`;
+    $('#closeMonth').disabled = !can || L.closed || !['owner', 'manager'].includes(me.role);
+    if (!['owner', 'manager'].includes(me.role) && can) $('#closeMonth').textContent = 'Ready for the billing lead to close';
+  }
+
+  function reconDrawer(i) {
+    const d = L.DEPOSITS[i], diff = d.deposited - d.era;
+    window.CLAIMS.open(`Reconcile ${d.date}`, `<form id="drawerForm" data-recon-form="${i}">
+      <div class="d-sec"><div class="stat-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))"><div class="stat"><span>Deposit</span><b class="num" style="font-size:17px">${moneyFull(d.deposited)}</b></div><div class="stat"><span>ERAs</span><b class="num" style="font-size:17px">${moneyFull(d.era)}</b></div><div class="stat"><span>Posted</span><b class="num" style="font-size:17px">${moneyFull(d.posted)}</b></div></div></div>
+      <div class="d-sec"><h4>What explains the difference</h4><div class="flex flex-col gap-2">${(d.deposited === 0 ? ['Deposit arrived the next business day', 'Payer sent a paper check that has not been deposited', 'EFT is missing, call the payer'] : diff < 0 ? ['Payer took back an overpayment (recoupment) from this deposit', 'Bank fee or interest adjustment', 'Part of the payment went to another account'] : ['Remaining lines are posting exceptions, now being worked', 'Lines posted to the wrong day, moved']).map((o, j) => `<label class="check-row"><input type="radio" name="why" value="${esc(o)}" ${j ? '' : 'checked'}>${o}</label>`).join('')}</div></div>
+      <div class="d-sec"><label class="field">Note for the close file<textarea class="textarea" style="min-height:90px" name="note" placeholder="Reference numbers, who you spoke with"></textarea></label></div></form>`,
+      { foot: '<button class="btn btn-primary ml-auto" type="submit" form="drawerForm">Mark reconciled</button>' });
+  }
+
+  const PT_STAGES = ['Statement sent', 'Payment plan', 'Final notice', 'Ready for collections', 'Sent to collections'];
+  function renderPatients() {
+    const xs = L.PATIENT_BAL.filter(R.inScope), shown = xs.filter(p => state.pt === 'all' || p.status === state.pt).sort((a, b) => b.age - a.age);
+    if (state.tab === 'patients') $('#summary').innerHTML = `Patients owe <b class="num" style="color: var(--ink)">${moneyFull(xs.reduce((a, p) => a + p.balance, 0))}</b> across <b class="num" style="color: var(--ink)">${xs.length}</b> accounts. <b class="num" style="color: var(--ink)">${xs.filter(p => p.status === 'Ready for collections').length}</b> are ready for collections.`;
+    const sum = f => xs.filter(f).reduce((a, p) => a + p.balance, 0);
+    $('#ptKpis').innerHTML = stat('Patient balances', money(sum(() => true)), `${xs.length} accounts`) + stat('Under 60 days', money(sum(p => p.age <= 60)), 'statements going out') + stat('On payment plans', money(sum(p => p.status === 'Payment plan')), `${xs.filter(p => p.status === 'Payment plan').length} accounts`) + stat('Over 90 days', money(sum(p => p.age > 90)), 'final notice or collections');
+    $('#ptSeg').innerHTML = [['all', 'All'], ...PT_STAGES.slice(1).map(s => [s, s.replace('Ready for collections', 'Ready').replace('Sent to collections', 'Sent out')])].map(([k, l]) => `<button role="tab" data-pt="${esc(k)}" aria-selected="${state.pt === k}">${l}</button>`).join('');
+    const next = p => p.status === 'Statement sent' ? (p.stmts >= 3 ? ['final', 'Send final notice'] : ['stmt', 'Send statement']) : p.status === 'Final notice' && p.age >= 90 ? ['coll', 'Send to collections'] : p.status === 'Ready for collections' ? ['coll', 'Send to collections'] : p.status === 'Payment plan' ? ['stmt', 'Send reminder'] : null;
+    $('#ptTbl').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Patient</th><th>Practice</th><th>Why they owe</th><th class="r">Balance</th><th class="r">Age</th><th class="r">Statements</th><th>Status</th><th class="pr-5"></th></tr></thead><tbody>${shown.map(p => { const n = next(p);
+      return `<tr><td class="pl-5 sm:pl-6 phi">${esc(mask(p.patient))}</td><td class="text-[13px]">${p.client.short}</td><td class="text-[13px] muted">${p.reason}</td><td class="r num font-semibold">${moneyFull(p.balance)}</td><td class="r num ${p.age > 90 ? '' : 'muted'}" style="${p.age > 90 ? 'color: var(--crit-ink)' : ''}">${p.age}d</td><td class="r num muted">${p.stmts}</td>
+        <td>${p.status === 'Sent to collections' ? chip('neutral', 'send', p.status) : p.status === 'Ready for collections' ? chip('serious', 'alert', 'Ready for collections') : p.status === 'Final notice' ? chip('warn', 'mail', p.status) : p.status === 'Payment plan' ? chip('good', 'calendar', p.status) : chip('neutral', 'mail', p.status)}</td>
+        <td class="pr-5 r">${n ? `<button class="btn ${n[0] === 'coll' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-pt-act="${n[0]}" data-id="${p.id}">${n[1]}</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No balances with this status.</td></tr>'}</tbody>`;
+  }
+
+  function render() {
+    $$('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === state.tab));
+    $$('[data-view]').forEach(v => v.hidden = v.dataset.view !== state.tab);
+    ({ eras: renderEras, close: renderClose, patients: renderPatients })[state.tab]();
+  }
+  const post = id => { const e = L.ERAS.find(x => x.id === id); e.status = 'posted'; L.logAudit(me.name, `Posted ${e.id} (${e.payer.n}, ${moneyFull(e.amount)})`); };
+
+  document.addEventListener('click', ev => {
+    const t = ev.target.closest('[data-tab]'); if (t) { state.tab = t.dataset.tab; history.replaceState(null, '', '#' + state.tab); return render(); }
+    const p = ev.target.closest('[data-post]'); if (p) { post(p.dataset.post); window.CLAIMS.close(); toast(`${p.dataset.post} posted`); return render(); }
+    const eo = ev.target.closest('[data-era-open]'); if (eo) return eraDrawer(L.ERAS.find(x => x.id === eo.dataset.eraOpen));
+    const ln = ev.target.closest('[data-line]'); if (ln) {
+      const [id, i] = ln.dataset.line.split('|'), e = L.ERAS.find(x => x.id === id), l = e.lines[+i];
+      l.bad = false; l.adj = l.adj.startsWith('CO-45') ? 'Sent to underpaid queue' : l.adj.startsWith('No matching') ? 'Matched and posted' : l.adj.startsWith('Paid to wrong') ? 'Refund requested from payer' : 'Moved to patient balance';
+      e.exceptions = e.lines.filter(x => x.bad).length; if (!e.exceptions) e.status = 'posted';
+      L.logAudit(me.name, `${l.adj} for ${l.claim} on ${e.id}`); toast(l.adj); eraDrawer(e); return render();
+    }
+    const rc = ev.target.closest('[data-recon]'); if (rc) return reconDrawer(+rc.dataset.recon);
+    const pt = ev.target.closest('[data-pt]'); if (pt) { state.pt = pt.dataset.pt; return render(); }
+    const pa = ev.target.closest('[data-pt-act]'); if (pa) {
+      const x = L.PATIENT_BAL.find(p => p.id === pa.dataset.id), act = pa.dataset.ptAct;
+      if (act === 'stmt') { x.stmts++; toast(`Statement sent for ${moneyFull(x.balance)}`); }
+      if (act === 'final') { x.status = 'Final notice'; x.stmts++; toast('Final notice sent. Collections are possible after 90 days.'); }
+      if (act === 'coll') { x.status = 'Sent to collections'; toast(`${moneyFull(x.balance)} sent to collections with ${x.client.short}’s approval on file`); }
+      L.logAudit(me.name, `${pa.textContent.trim()} for a ${x.client.short} patient balance`); return render();
+    }
+    if (ev.target.closest('#postAll')) { const r = eras().filter(e => e.status === 'ready'); r.forEach(e => post(e.id)); toast(`${r.length} ERAs posted, ${moneyFull(r.reduce((a, e) => a + e.amount, 0))}`); return render(); }
+    if (ev.target.closest('#closeMonth')) { L.closed = true; L.logAudit(me.name, 'Closed October 2026'); toast('October is closed. Client reports and invoices now use final numbers.'); return render(); }
+    if (ev.target.closest('button, a, input, label')) return;
+    const row = ev.target.closest('[data-era]'); if (row) eraDrawer(L.ERAS.find(x => x.id === row.dataset.era));
+  });
+  document.addEventListener('keydown', ev => { const row = ev.target.closest?.('[data-era]'); if (row && ev.target === row && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); eraDrawer(L.ERAS.find(x => x.id === row.dataset.era)); } });
+  document.addEventListener('submit', ev => {
+    const f = ev.target.closest('[data-recon-form]'); if (!f) return; ev.preventDefault();
+    const d = L.DEPOSITS[+f.dataset.reconForm]; d.done = true; d.why = new FormData(f).get('why');
+    L.logAudit(me.name, `Reconciled ${d.date}: ${d.why}`); window.CLAIMS.close(); toast(`${d.date} reconciled`); render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

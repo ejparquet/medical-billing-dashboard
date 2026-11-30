@@ -35,11 +35,18 @@ window.CLAIMS = (() => {
 
   // ---------- Pieces ----------
   const now = () => new Date().toTimeString().slice(0, 5);
+  const ME = () => window.ROLES?.me.name || ME();
+  const MYTITLE = () => window.ROLES?.me.title || 'Billing lead';
+  const ROLE = () => window.ROLES?.me.role || 'manager';
+  const followLabel = d => d == null ? 'Not set' : d < 0 ? `${-d} day${d === -1 ? '' : 's'} overdue` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : dayStr(d);
+  const followChip = d => d == null ? '' : d < 0 ? chip('crit', 'clock', `Follow-up ${-d}d overdue`) : d === 0 ? chip('serious', 'clock', 'Follow up today') : chip('neutral', 'calendar', `Follow up ${dayStr(d).replace(/, \d{4}$/, '')}`);
+  const toDays = v => { const [y, m, d] = v.split('-').map(Number); return Math.round((new Date(y, m - 1, d) - new Date(2026, 9, 19)) / 864e5); };
+  const isoFor = d => { const t = new Date(2026, 9, 19 + (d ?? 3)); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
   const initials = n => n.split(' ').filter(w => !w.endsWith('.')).map(w => w[0]).join('').slice(0, 2);
   const deadlineChip = d => d <= 7 ? chip('crit', 'alert', `${d}d left`) : d <= 21 ? chip('serious', 'clock', `${d}d left`) : d <= 35 ? chip('warn', 'clock', `${d}d left`) : chip('neutral', 'clock', `${d}d left`);
   const STATE_LABEL = { 'appeal-submitted': ['send', 'Appeal sent'], resubmitted: ['refresh', 'Resubmitted'], 'dispute-filed': ['scale', 'Dispute filed'], 'signoff-requested': ['clock', 'Sign-off requested'] };
   const statePill = q => STATE_LABEL[q.state] ? `<span class="state-pill"><svg><use href="#i-${STATE_LABEL[q.state][0]}"/></svg>${STATE_LABEL[q.state][1]}</span>` : '';
-  const record = (q, what) => { q.activity.push({ t: now(), who: 'Dana Reyes', what }); q.touched = true; persist(); };
+  const record = (q, what) => { q.activity.push({ t: now(), who: ME(), what }); q.touched = true; persist(); };
   const sec = (title, body) => `<div class="d-sec"><h4>${title}</h4>${body}</div>`;
   const kv = pairs => `<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px] leading-[1.45]">${pairs.map(([k, v]) => `<dt class="faint">${k}</dt><dd class="text-right num font-medium min-w-0">${v}</dd>`).join('')}</dl>`;
   const timeline = steps => `<ol class="tl">${steps.map(st => `<li class="${st.state || ''}"><span class="tl-dot"></span><div><div class="text-[13px] font-medium">${st.label}</div><div class="text-[12px] faint num">${st.date}${st.note ? ', ' + st.note : ''}</div></div></li>`).join('')}</ol>`;
@@ -81,7 +88,11 @@ window.CLAIMS = (() => {
 
   // ---------- Claim detail drawer ----------
   const actionBtn = (q, act, label, primary) => `<button class="btn ${primary ? 'btn-primary' : 'btn-ghost'}" data-claim-act="${act}" data-id="${q.id}">${label}</button>`;
-  const actionsFor = q => q.type === 'denials'
+  const actionsFor = q => ROLE() === 'coder'
+    ? [actionBtn(q, 'flag', 'Ask practice for documentation', true), actionBtn(q, 'follow', 'Add note')]
+    : q.type === 'appeals'
+    ? [actionBtn(q, 'outcome', q.appeal.outcome ? 'Change outcome' : 'Update appeal', true), actionBtn(q, 'call', 'Log payer call'), actionBtn(q, 'assign', q.assignee ? 'Reassign' : 'Assign')]
+    : q.type === 'denials'
     ? [actionBtn(q, 'appeal', q.state === 'appeal-submitted' ? 'Send another appeal' : 'Draft appeal', true), actionBtn(q, 'call', 'Log payer call'), actionBtn(q, 'assign', q.assignee ? 'Reassign' : 'Assign')]
     : q.type === 'filing'
     ? [actionBtn(q, 'resubmit', 'Fix &amp; resubmit', true), actionBtn(q, 'signoff', 'Request sign-off'), actionBtn(q, 'assign', q.assignee ? 'Reassign' : 'Assign')]
@@ -93,7 +104,8 @@ window.CLAIMS = (() => {
     ['Rendering', q.provider], ['CPT', q.cpt], ['Practice', q.client.name],
   ]) + `<p class="text-[11.5px] faint mt-3 flex items-center gap-1.5"><svg width="12" height="12"><use href="#i-lock"/></svg>Patient details stay masked on this page. Appeals and disputes fill them in when they are sent.</p>`);
 
-  const ownerSec = q => `<div class="d-sec flex flex-wrap items-center gap-2 text-[13px]"><span class="faint">Owner</span>${q.assignee ? `<span class="assignee"><i>${initials(q.assignee)}</i>${q.assignee}</span>` : '<span class="assignee faint">Unassigned</span>'}<span class="ml-auto">${statePill(q) || (q.type === 'under' ? '' : deadlineChip(q.daysLeft))}</span></div>`;
+  const ownerSec = q => `<div class="d-sec flex flex-wrap items-center gap-2 text-[13px]"><span class="faint">Owner</span>${q.assignee ? `<span class="assignee"><i>${initials(q.assignee)}</i>${q.assignee}</span>` : '<span class="assignee faint">Unassigned</span>'}<span class="ml-auto">${statePill(q) || (q.type === 'under' || q.daysLeft == null ? '' : deadlineChip(q.daysLeft))}</span></div>
+    <div class="d-sec flex flex-wrap items-center gap-2 text-[13px]"><span class="faint">Next follow-up</span><b class="num">${followLabel(q.followDays)}</b>${q.followDays != null && q.followDays < 0 ? chip('crit', 'clock', 'Overdue') : ''}<button class="btn btn-ghost btn-sm ml-auto" data-claim-act="follow" data-id="${q.id}"><svg width="14" height="14"><use href="#i-calendar"/></svg>${q.followDays == null ? 'Set follow-up' : 'Change'}</button></div>`;
   const activitySec = q => q.activity.length ? sec('Activity on this claim', timeline(q.activity.slice().reverse().map(a => ({ state: 'done', label: esc(a.what), date: 'Today, ' + a.t, note: a.who })))) : '';
 
   function claimBody(q) {
@@ -104,8 +116,10 @@ window.CLAIMS = (() => {
         sec('Why it was denied', `<p class="text-[13px] leading-[1.55]"><b>${q.reason.label} (${q.reason.code}).</b> ${info.why}</p>`) +
         sec('To overturn it', steps(info.fix)) +
         sec('Claim timeline', timeline([
-          { state: 'done', label: 'Date of service', date: dayStr(-q.dosAgo) },
+          { state: 'done', label: 'Date of service', date: dayStr(-q.dosAgo), note: q.provider },
+          { state: 'done', label: 'Eligibility checked', date: dayStr(-q.dosAgo - 1), note: 'active coverage (271)' },
           { state: 'done', label: 'Submitted to ' + q.payer.n, date: dayStr(-q.dosAgo + 3), note: 'accepted by clearinghouse' },
+          { state: 'done', label: 'Payer acknowledged', date: dayStr(-q.dosAgo + 5), note: '277CA accepted' },
           { state: 'bad', label: `Denied ${q.reason.code}`, date: dayStr(-q.deniedAgo), note: 'via 835 remittance' },
           ...(q.priorAppeals ? [{ state: 'bad', label: 'Level 1 appeal upheld', date: dayStr(-Math.round(q.deniedAgo / 2)) }] : []),
           { state: 'next', label: `${q.priorAppeals ? 'Level 2' : 'Level 1'} appeal deadline`, date: dayStr(q.daysLeft), note: `${q.payer.appeal}-day window` },
@@ -121,6 +135,23 @@ window.CLAIMS = (() => {
           { state: 'done', label: 'Date of service', date: dayStr(-q.dosAgo) },
           { state: 'bad', label: q.status, date: dayStr(-Math.max(1, q.dosAgo - 6)) },
           { state: 'next', label: `${q.payer.n} filing limit`, date: dayStr(q.daysLeft), note: 'almost nothing is recoverable after this' },
+        ])) + activitySec(q) + patientSec(q);
+    }
+    if (q.type === 'appeals') {
+      const a = q.appeal, STAGES = window.LEDGER.STAGES;
+      const out = a.outcome === 'overturned' ? chip('good', 'check', 'Overturned') : a.outcome === 'partial' ? chip('warn', 'scale', 'Partly paid') : a.outcome === 'upheld' ? chip('crit', 'x', 'Upheld') : chip('neutral', 'hourglass', STAGES[a.stage]);
+      return ownerSec(q) +
+        `<div class="d-sec"><div class="stat-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))"><div class="stat"><span>Billed</span><b class="num">${moneyFull(q.amt)}</b></div><div class="stat"><span>Level</span><b class="num">${a.level}</b></div><div class="stat"><span>Recovered</span><b class="num" style="${a.recovered ? 'color: var(--good-ink)' : ''}">${moneyFull(a.recovered)}</b></div></div>
+          <div class="flex flex-wrap items-center gap-2 mt-3 text-[12.5px] muted">${out}<span>${q.reason.label} (${q.reason.code}), sent by ${a.method.toLowerCase()} ${q.filedAgo} days ago</span></div></div>` +
+        sec('Appeal progress', timeline([
+          { state: 'done', label: 'Date of service', date: dayStr(-q.dosAgo), note: q.provider },
+          { state: 'done', label: 'Submitted to ' + q.payer.n, date: dayStr(-q.dosAgo + 3) },
+          { state: 'bad', label: `Denied ${q.reason.code}`, date: dayStr(-q.deniedAgo) },
+          { state: 'done', label: `Level ${a.level} appeal sent`, date: dayStr(-q.filedAgo), note: a.method.toLowerCase() },
+          ...(a.stage >= 1 ? [{ state: 'done', label: 'Received by payer', date: dayStr(-q.filedAgo + 6) }] : []),
+          ...(a.stage >= 2 ? [{ state: 'done', label: 'In review', date: dayStr(-q.filedAgo + 14) }] : []),
+          a.stage >= 3 ? { state: a.outcome === 'upheld' ? 'bad' : 'done', label: a.outcome === 'overturned' ? `Overturned, ${moneyFull(a.recovered)} paid` : a.outcome === 'partial' ? `Partly overturned, ${moneyFull(a.recovered)} paid` : 'Denial upheld', date: dayStr(-Math.max(1, q.filedAgo - 40)) }
+            : { state: 'next', label: 'Decision expected', date: dayStr(Math.max(1, a.expectBy)), note: q.payer.n === 'Medicare' ? '60-day redetermination' : '30 days is typical' },
         ])) + activitySec(q) + patientSec(q);
     }
     const v = q.contracted - q.paid, same = Math.round(v * q.pattern * .9);
@@ -156,7 +187,7 @@ On behalf of ${q.client.name} and ${q.provider}, we ask you to reconsider the de
 The documents listed below are enclosed. Please reprocess this claim for payment.
 
 Sincerely,
-Dana Reyes, Billing lead
+${ME()}, ${MYTITLE()}
 Ledgerline, for ${q.client.name}`;
     open('Draft appeal', formWrap('appeal', `<input type="hidden" name="id" value="${q.id}">
       <div class="d-sec">${claimSummary(q)}<p class="text-[12.5px] muted mt-3 flex flex-wrap items-center gap-2">${deadlineChip(q.daysLeft)}<span>Level ${lvl} deadline ${dayStr(q.daysLeft)} (${q.payer.appeal}-day window)</span></p></div>
@@ -173,7 +204,7 @@ Ledgerline, for ${q.client.name}`;
         <label class="field">Who you spoke with<input class="input" name="rep" placeholder="Representative’s name" autocomplete="off"></label>
         <label class="field">Call reference number<input class="input" name="ref" placeholder="Given by the payer at the end of the call" autocomplete="off"></label>
         <label class="field">Outcome<select class="select-in" name="outcome">${['Payer will reprocess the claim', 'Payer needs more documentation', 'Denial upheld, appeal required', 'No answer, will call back'].map(o => `<option>${o}</option>`).join('')}</select></label>
-        <label class="field">Follow up on<input class="input" type="date" name="follow" value="2026-10-26"></label>
+        <label class="field">Follow up on<input class="input" type="date" name="follow" value="${isoFor(q.followDays == null || q.followDays < 0 ? 7 : q.followDays)}"></label>
         <label class="field">Notes<textarea class="textarea" style="min-height:110px" name="notes" placeholder="What the rep said, and anything they promised"></textarea></label>
       </div>`), { foot: footBtns('Save call'), ...back(q) });
   }
@@ -223,11 +254,44 @@ Ledgerline, for ${q.client.name}`;
   function exportVariance(q) {
     const rows = QUEUE.under.filter(x => x.payer === q.payer);
     download(`underpayments-${slug(q.payer.n)}-2026-10-19.csv`, [['Claim', 'Practice', 'Payer', 'CPT', 'Contract rate', 'Paid', 'Short by', 'Paid on'], ...rows.map(x => [x.claim, x.client.name, x.payer.n, x.cpt, x.contracted, x.paid, x.contracted - x.paid, dayStr(-x.paidAgo)])]);
-    logAudit('Dana Reyes', `Downloaded ${q.payer.n} underpayment list (${rows.length} claims, no patient details)`);
+    logAudit(ME(), `Downloaded ${q.payer.n} underpayment list (${rows.length} claims, no patient details)`);
     toast(`Downloaded ${rows.length} ${q.payer.n} underpayments, without patient details`);
   }
 
-  const ACTS = { appeal: appealDrawer, call: callDrawer, assign: assignDrawer, resubmit: resubmitDrawer, signoff: signoffDrawer, dispute: disputeDrawer, bundle: bundleDrawer, export: exportVariance, open: claimDrawer };
+  function followDrawer(q) {
+    open('Follow-up', formWrap('follow', `<input type="hidden" name="id" value="${q.id}"><div class="d-sec">${claimSummary(q)}</div>
+      <div class="d-sec grid gap-3">
+        <label class="field">Next follow-up<input class="input" type="date" name="date" value="${isoFor(q.followDays == null || q.followDays < 0 ? 3 : q.followDays)}" required></label>
+        <div class="opt-grid">${[['Tomorrow', 1], ['In 3 days', 3], ['In a week', 7], ['In 2 weeks', 14]].map(([l, d]) => `<button type="button" class="opt" data-quick-date="${isoFor(d)}">${l}</button>`).join('')}</div>
+        <label class="field">Note<textarea class="textarea" style="min-height:110px" name="note" placeholder="What you did and what happens next, for example: called Aetna, reprocessing in 10 days"></textarea></label>
+        ${q.followDays != null ? '<label class="check-row"><input type="checkbox" name="clear">Clear the follow-up, nothing more to do</label>' : ''}
+      </div>`), { foot: footBtns('Save follow-up'), ...back(q) });
+  }
+  function outcomeDrawer(q) {
+    const a = q.appeal, STAGES = window.LEDGER.STAGES;
+    open('Update appeal', formWrap('outcome', `<input type="hidden" name="id" value="${q.id}"><div class="d-sec">${claimSummary(q)}</div>
+      <div class="d-sec"><h4>Where it is now</h4><div class="opt-grid">${STAGES.map((st, i) => `<label class="opt"><input type="radio" name="stage" value="${i}" ${a.stage === i ? 'checked' : ''}>${st}</label>`).join('')}</div></div>
+      <div class="d-sec"><h4>Decision</h4><div class="opt-grid">${[['', 'No decision yet'], ['overturned', 'Overturned'], ['partial', 'Partly overturned'], ['upheld', 'Upheld']].map(([v, l]) => `<label class="opt"><input type="radio" name="outcome" value="${v}" ${(a.outcome || '') === v ? 'checked' : ''}>${l}</label>`).join('')}</div>
+        <label class="field mt-3">Amount paid after the appeal<input class="input num" name="recovered" inputmode="decimal" value="${a.recovered || ''}" placeholder="0.00"></label>
+        <p class="text-[12px] faint mt-2">If the appeal was upheld, the next level opens in the work queue with its own deadline.</p></div>`), { foot: footBtns('Save appeal'), ...back(q) });
+  }
+  function flagDrawer(q) {
+    const kinds = { nec: 'Clinical documentation', code: 'Clinical documentation', mod: 'Clinical documentation', auth: 'Authorization number', elig: 'Insurance card', info: 'Patient demographics', cred: 'Clinical documentation' };
+    const msg = {
+      nec: `The payer denied this visit for medical necessity. Please send the visit note and any prior treatment notes that support the diagnosis (${q.icd || 'on the claim'}).`,
+      code: `CPT ${q.cpt} was bundled into another service on the same day. If it was a separate site or session, please send the procedure note so we can add modifier 59 or XS.`,
+      mod: `CPT ${q.cpt} needs a modifier that the note does not support yet. Please confirm whether the E/M was significant and separate, and add an addendum if so.`,
+    }[q.reason?.k] || `We need documentation to resubmit claim ${q.claim}. Please send the visit note for the date of service.`;
+    open('Ask practice for documentation', formWrap('flag', `<input type="hidden" name="id" value="${q.id}"><div class="d-sec">${claimSummary(q)}</div>
+      <div class="d-sec grid gap-3"><label class="field">Goes to<input class="input" value="${q.client.contact}, ${q.client.short} (client portal)" readonly></label>
+        <label class="field">What we need<select class="select-in" name="kind">${['Clinical documentation', 'Provider signature', 'Authorization number', 'Insurance card', 'Patient demographics', 'Referral'].map(k => `<option ${kinds[q.reason?.k] === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+        <label class="field">Message<textarea class="textarea" style="min-height:130px" name="msg">${esc(msg)}</textarea></label>
+        <label class="field">Provider to loop in<input class="input" value="${q.provider}" readonly></label></div>
+      <p class="text-[12px] faint flex items-center gap-1.5"><svg width="12" height="12"><use href="#i-lock"/></svg>The practice sees the claim number and date of service. Patient details stay inside their own system.</p>`), { foot: footBtns('Send request'), ...back(q) });
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-quick-date]'); if (b) { const f = b.closest('form'); f.elements.date.value = b.dataset.quickDate; } });
+
+  const ACTS = { follow: followDrawer, outcome: outcomeDrawer, flag: flagDrawer, appeal: appealDrawer, call: callDrawer, assign: assignDrawer, resubmit: resubmitDrawer, signoff: signoffDrawer, dispute: disputeDrawer, bundle: bundleDrawer, export: exportVariance, open: claimDrawer };
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-claim-act]'); if (!b) return;
     e.preventDefault();
@@ -246,10 +310,33 @@ Ledgerline, for ${q.client.name}`;
         const n = fd.getAll('attach').length;
         q.state = 'appeal-submitted';
         record(q, `Sent level ${q.priorAppeals ? 2 : 1} appeal by ${fd.get('method').toLowerCase()} with ${n} attachment${n === 1 ? '' : 's'}`);
-        logAudit('Dana Reyes', `Sent appeal for ${q.claim} to ${q.payer.n} (patient details added at send)`);
+        logAudit(ME(), `Sent appeal for ${q.claim} to ${q.payer.n} (patient details added at send)`);
         return done(`Appeal for ${q.claim} sent to ${q.payer.n}`);
       }
+      case 'follow': {
+        if (fd.get('clear')) { q.followDays = null; record(q, 'Cleared the follow-up' + (fd.get('note') ? `: ${fd.get('note')}` : '')); return done(`Follow-up cleared on ${q.claim}`); }
+        q.followDays = toDays(fd.get('date'));
+        record(q, `Follow-up set for ${followLabel(q.followDays).toLowerCase()}${fd.get('note') ? `: ${fd.get('note')}` : ''}`);
+        return done(`Follow-up set for ${followLabel(q.followDays).toLowerCase()}`);
+      }
+      case 'outcome': {
+        const a = q.appeal; a.stage = +fd.get('stage'); a.outcome = fd.get('outcome') || null;
+        if (a.outcome) a.stage = 3;
+        a.recovered = a.outcome && a.outcome !== 'upheld' ? Number(String(fd.get('recovered')).replace(/[^0-9.]/g, '')) || 0 : 0;
+        if (a.outcome) q.followDays = null;
+        record(q, a.outcome ? `Appeal ${a.outcome === 'partial' ? 'partly overturned' : a.outcome}${a.recovered ? `, ${moneyFull(a.recovered)} recovered` : ''}` : `Appeal stage: ${window.LEDGER.STAGES[a.stage].toLowerCase()}`);
+        return done(a.outcome ? `Outcome saved on ${q.claim}` : `Appeal stage saved on ${q.claim}`);
+      }
+      case 'flag': {
+        const L = window.LEDGER;
+        L.REQUESTS.unshift({ id: 'rq-new-' + Date.now(), client: q.client, kind: fd.get('kind'), ask: fd.get('msg'), claim: q.claim, patient: q.patient, dos: q.dosAgo, askedAgo: 0, dueIn: 10, amt: q.amt, status: 'open', answer: null, from: ME() });
+        L.saveRequests?.();
+        record(q, `Asked ${q.client.short} for ${fd.get('kind').toLowerCase()}`);
+        logAudit(ME(), `Sent documentation request for ${q.claim} to ${q.client.short}`);
+        return done(`Request sent to ${q.client.contact} through the client portal`);
+      }
       case 'call':
+        if (fd.get('follow')) q.followDays = toDays(fd.get('follow'));
         record(q, `Payer call: ${fd.get('outcome').toLowerCase()}${fd.get('ref') ? `, reference ${fd.get('ref')}` : ''}${fd.get('rep') ? `, spoke with ${fd.get('rep')}` : ''}`);
         return done(`Call logged to ${q.claim}`);
       case 'assign': {
@@ -258,21 +345,21 @@ Ledgerline, for ${q.client.name}`;
       }
       case 'resubmit':
         q.state = 'resubmitted'; record(q, `Corrected and resubmitted to ${q.payer.n}`);
-        logAudit('Dana Reyes', `Resubmitted ${q.claim} to ${q.payer.n}`);
+        logAudit(ME(), `Resubmitted ${q.claim} to ${q.payer.n}`);
         return done(`${q.claim} resubmitted. The acceptance report is saved as proof of timely filing.`);
       case 'signoff':
         q.state = 'signoff-requested'; record(q, `Asked ${q.provider} to sign the note, needed ${fd.get('by').toLowerCase()}`);
         return done(`Sign-off request sent to ${q.provider}`);
       case 'dispute':
         q.state = 'dispute-filed'; record(q, `Filed dispute by ${fd.get('method').toLowerCase()}${fd.get('bundle') ? `, with ${q.pattern} similar claims` : ''}`);
-        logAudit('Dana Reyes', `Filed underpayment dispute for ${q.claim} with ${q.payer.n}`);
+        logAudit(ME(), `Filed underpayment dispute for ${q.claim} with ${q.payer.n}`);
         return done(`Dispute filed with ${q.payer.n}`);
       case 'bundle':
         q.state = 'dispute-filed'; record(q, `Filed one dispute covering ${q.pattern + 1} claims`);
-        logAudit('Dana Reyes', `Filed bundled dispute (${q.pattern + 1} claims) with ${q.payer.n}`);
+        logAudit(ME(), `Filed bundled dispute (${q.pattern + 1} claims) with ${q.payer.n}`);
         return done(`Dispute for ${q.pattern + 1} claims filed with ${q.payer.n}`);
     }
   });
 
-  return { open, close, claimDrawer, deadlineChip, statePill, onChange: fn => { onChange = fn; } };
+  return { open, close, claimDrawer, deadlineChip, statePill, followChip, followLabel, onChange: fn => { onChange = fn; } };
 })();
