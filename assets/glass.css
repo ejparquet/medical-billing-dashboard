@@ -179,12 +179,13 @@
   .hdot:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
   .hdot-good { background: var(--good); } .hdot-warn { background: var(--warn); } .hdot-crit { background: var(--crit); }
   .deck { position: relative; max-width: 470px; padding-bottom: 22px; outline: none; touch-action: pan-y; }
-  .deck:focus-visible .deck-card { outline: 2px solid var(--hl); outline-offset: 3px; }
-  .deck-card { position: relative; z-index: 2; border-radius: 26px; }
-  .deck-card:not(.is-applied) { cursor: pointer; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
-  .deck-card:not(.is-applied):hover { transform: translateY(-3px); }
-  .deck-card:not(.is-applied):active { transform: translateY(0) scale(.985); transition-duration: .15s; }
-  .deck-card:not(.is-applied)::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--hl) 55%, transparent); }
+  .deck-card { position: relative; z-index: 2; border-radius: 26px; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+  .deck-card::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .45s cubic-bezier(.2, .8, .2, 1);
+    box-shadow: 0 2px 4px -1px color-mix(in oklab, var(--hl) 12%, transparent), 0 18px 40px -14px color-mix(in oklab, var(--hl) 34%, transparent); }
+  .deck-card:not(.is-applied) { cursor: pointer; }
+  .deck-card:not(.is-applied):hover, .deck:focus-visible .deck-card { transform: translateY(-4px); }
+  .deck-card:not(.is-applied):hover::after, .deck:focus-visible .deck-card::after { opacity: 1; }
+  .deck-card:not(.is-applied):active { transform: translateY(-1px) scale(.99); transition-duration: .15s; }
   .deck-stack { position: absolute; border-radius: 0 0 22px 22px; background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
   .deck-stack-1 { z-index: 1; left: 14px; right: 14px; bottom: 11px; height: 11px; border-top: 0; }
   .deck-stack-2 { z-index: 0; left: 30px; right: 30px; bottom: 0; height: 11px; border-top: 0; opacity: .7; }
