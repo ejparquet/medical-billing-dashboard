@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline Import Data</title>
+<meta name="description" content="Import claims from a practice's billing system (CSV) and remittances from the clearinghouse (835), with column mapping and a review before anything is added.">
+<script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script>try { if (!localStorage.getItem('ll-session') && !sessionStorage.getItem('ll-session') && !/[?&]as=/.test(location.search)) location.replace('login.html?next=' + encodeURIComponent(location.pathname.split('/').pop() + location.search + location.hash)); } catch (e) {}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/glass.css">
+<style>
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 180px; padding: 24px; border-radius: 22px; border: 1.5px dashed var(--line-strong); text-align: center; cursor: pointer; transition: border-color .2s, background-color .2s; }
+  .drop:hover, .drop.over { border-color: var(--hl); background: var(--hl-soft); }
+  .drop:focus-within { outline: 2px solid var(--hl); outline-offset: 2px; }
+  .step-h { display: flex; align-items: center; gap: 12px; }
+  .step-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; font-size: 12.5px; font-weight: 700; background: var(--hl-soft); color: var(--hl); flex: none; }
+  .step-n.done { background: var(--good-bg); color: var(--good-ink); }
+  .dest { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--glass-line); }
+  .dest b.num { font-size: 20px; min-width: 2ch; }
+  .req-tag { font-size: 11px; font-weight: 600; color: var(--crit-ink); }
+</style>
+</head>
+<body data-page="import">
+<div class="canvas-bg" aria-hidden="true"></div>
+<script src="assets/icons.js"></script>
+
+<div class="page">
+  <header id="appbar" class="no-print"></header>
+
+  <section class="mt-9">
+    <h1 class="page-title font-display">Import data</h1>
+    <p class="muted mt-3 text-[15px] max-w-[68ch] leading-[1.6]">Bring in claims exported from a practice’s billing system, or remittance files (835) from the clearinghouse. Ledgerline works alongside those systems: claims are still sent and payments still posted there.</p>
+  </section>
+
+  <div class="card mt-6 p-5 flex flex-wrap items-center gap-3" id="doneBar" hidden></div>
+
+  <section class="grid grid-cols-1 xl:grid-cols-12 gap-5 mt-6 items-start">
+    <div class="xl:col-span-8 flex flex-col gap-5 min-w-0">
+      <!-- 1. File -->
+      <div class="card p-5 sm:p-6">
+        <div class="step-h"><span class="step-n" id="n1">1</span><h2 class="sec-title">Choose the practice and file</h2></div>
+        <div class="grid sm:grid-cols-[minmax(0,1fr)_auto] gap-3 mt-5 items-end">
+          <label class="field">Practice these records belong to<select class="select-in input" id="practice"></select></label>
+        </div>
+        <label class="drop mt-4" id="drop">
+          <svg width="26" height="26" style="color: var(--hl)"><use href="#i-download"/></svg>
+          <b class="text-[14.5px] font-semibold" id="dropTitle">Drop a file here, or choose one</b>
+          <span class="text-[12.5px] faint" id="dropSub">A claims export (.csv) or an 835 remittance (.835, .txt, .edi). Read on this computer only.</span>
+          <input type="file" id="file" class="sr-only" accept=".csv,.tsv,.txt,.835,.edi,.x12">
+        </label>
+        <p class="text-[12.5px] faint mt-3">No file handy? Try a sample: <a class="underline underline-offset-4 hover:opacity-80" href="samples/sample-claims.csv" data-sample="samples/sample-claims.csv">claims export</a> or <a class="underline underline-offset-4 hover:opacity-80" href="samples/sample-remittance.835" data-sample="samples/sample-remittance.835">835 remittance</a>.</p>
+        <p class="err text-[13px] mt-3" id="fileErr" hidden style="color: var(--crit-ink)"></p>
+      </div>
+
+      <!-- 2. Mapping (CSV only) -->
+      <div class="card p-5 sm:p-6" id="mapCard" hidden>
+        <div class="step-h"><span class="step-n" id="n2">2</span><h2 class="sec-title">Match their columns to Ledgerline</h2><span class="ml-auto text-[12.5px] faint" id="mapMeta"></span></div>
+        <p class="text-[12.5px] faint mt-2">We guessed from the column names. Fields marked required must be matched. Columns set to “Skip” are ignored.</p>
+        <div class="tbl-wrap mt-4"><table class="tbl min-w-[560px]" id="mapTbl"></table></div>
+        <label class="check-row mt-4 py-2"><input type="checkbox" id="remember" checked><span>Remember this mapping for <b id="rememberName"></b>’s next export</span></label>
+      </div>
+
+      <!-- 3. Review -->
+      <div class="card p-5 sm:p-6" id="reviewCard" hidden>
+        <div class="step-h"><span class="step-n" id="n3">3</span><h2 class="sec-title">Review before importing</h2></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-5" id="dests"></div>
+        <div id="skipped" class="mt-5"></div>
+        <h3 class="text-[13px] font-semibold mt-5">First rows, as Ledgerline will read them</h3>
+        <div class="tbl-wrap mt-2"><table class="tbl min-w-[640px]" id="preview"></table></div>
+        <div class="flex flex-wrap items-center gap-3 mt-5">
+          <p class="text-[12.5px] faint mr-auto flex items-center gap-1.5"><svg width="12" height="12"><use href="#i-lock"/></svg>Saved in this browser only. Patient names stay masked on screen.</p>
+          <button class="btn btn-ghost" id="cancel">Start over</button>
+          <button class="btn btn-primary" id="go"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="xl:col-span-4 flex flex-col gap-5 min-w-0">
+      <div class="card p-5 sm:p-6">
+        <h2 class="sec-title">Imported so far</h2>
+        <ul class="flex flex-col gap-2 mt-4" id="history"></ul>
+      </div>
+      <div class="card p-5 sm:p-6">
+        <h2 class="sec-title">Where records go</h2>
+        <ul class="flex flex-col gap-2.5 mt-4 text-[13px] muted leading-[1.5]">
+          <li><b style="color: var(--ink)">Denied</b> claims join the work queue and denial patterns, while the appeal window is open.</li>
+          <li><b style="color: var(--ink)">Rejected</b> claims join filing limits, until the payer’s limit passes.</li>
+          <li><b style="color: var(--ink)">Unpaid</b> claims join A/R aging.</li>
+          <li><b style="color: var(--ink)">Paid below the expected amount</b> joins underpaid.</li>
+          <li><b style="color: var(--ink)">Patient balances</b> join patient statements.</li>
+          <li><b style="color: var(--ink)">835 payments</b> join remittances to mark posted, and count in collections.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
+<script src="assets/claims.js"></script>
+<script src="assets/importer.js"></script>
+<script>
+(() => {
+  const L = window.LEDGER, R = window.ROLES, me = R.me, IM = window.IMPORTER;
+  const { $, $$, esc, moneyFull, mask, toast } = window.UI;
+  R.mountAppBar('import');
+
+  const MAP_KEY = 'll-mappings-v1';
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(MAP_KEY) || '{}'); } catch (e) {}
+  let cur = null;   // { name, kind, parsed, mapping, result }
+
+  $('#practice').innerHTML = R.scope().map(c => `<option value="${c.id}">${c.name} (${c.pm})</option>`).join('');
+  const practice = () => L.CLIENTS.find(c => c.id === $('#practice').value);
+
+  // ---------- Reading a file ----------
+  function load(name, text) {
+    $('#fileErr').hidden = true;
+    if (!text.trim()) return fail(`${name} is empty.`);
+    if (IM.is835(text)) {
+      const r = IM.parse835(text);
+      if (r.errors.length && !r.payments.some(p => p.claims.length)) return fail(r.errors.join(' '));
+      cur = { name, kind: '835', parsed: r };
+    } else {
+      const parsed = IM.parseCSV(text);
+      if (parsed.headers.length < 2 || !parsed.rows.length) return fail(`${name} does not look like a claims export: it needs a header row and at least one row of claims. 835 files must start with ISA.`);
+      cur = { name, kind: 'csv', parsed, mapping: IM.guessMapping(parsed.headers, saved[practice().id]) };
+    }
+    $('#dropTitle').textContent = name;
+    $('#dropSub').textContent = cur.kind === '835' ? `835 remittance, ${cur.parsed.payments.length} payment${cur.parsed.payments.length === 1 ? '' : 's'}. Choose another file to replace it.` : `${cur.parsed.rows.length.toLocaleString()} rows, ${cur.parsed.headers.length} columns. Choose another file to replace it.`;
+    $('#n1').classList.add('done'); $('#n1').innerHTML = '<svg width="13" height="13"><use href="#i-check"/></svg>';
+    render();
+  }
+  const fail = msg => { cur = null; $('#fileErr').textContent = msg; $('#fileErr').hidden = false; render(); };
+  const readFile = f => {
+    if (!f) return;
+    if (f.size > 4e6) return fail(`${f.name} is ${(f.size / 1e6).toFixed(1)} MB. This browser can keep files up to about 4 MB; split the export by month.`);
+    const rd = new FileReader(); rd.onload = () => load(f.name, String(rd.result)); rd.onerror = () => fail(`${f.name} could not be read.`); rd.readAsText(f);
+  };
+  $('#file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
+  const drop = $('#drop');
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => readFile(e.dataTransfer.files[0]));
+  $$('[data-sample]').forEach(a => a.addEventListener('click', async e => {
+    e.preventDefault();
+    try { const res = await fetch(a.dataset.sample); if (!res.ok) throw 0; load(a.dataset.sample.split('/').pop(), await res.text()); } catch (err) { fail('The sample file could not be loaded.'); }
+  }));
+  $('#practice').addEventListener('change', () => { if (cur?.kind === 'csv') cur.mapping = IM.guessMapping(cur.parsed.headers, saved[practice().id]); render(); });
+
+  // ---------- Where each record will go ----------
+  function plan() {
+    if (cur.kind === 'csv') {
+      const n = IM.normalizeClaims(cur.parsed, cur.mapping);
+      const by = s => n.good.filter(r => r.status === s).length;
+      return { n, rows: n.good.length, dest: [
+        ['Denied', by('denied'), 'work queue and denial patterns', 'alert'],
+        ['Rejected', by('rejected'), 'filing limits', 'clock'],
+        ['Unpaid', by('open'), 'A/R aging', 'hourglass'],
+        ['Paid', by('paid'), 'collections', 'check'],
+        ['Paid below expected', n.good.filter(r => r.status === 'paid' && r.expected > 0 && r.paid > 0 && r.paid < r.expected * .97).length, 'underpaid', 'scale'],
+        ['Patient balances', n.good.filter(r => r.ptBal > 0).length, 'patient statements', 'user'],
+      ] };
+    }
+    const claims = cur.parsed.payments.flatMap(p => p.claims.map(c => ({ ...c, ...IM.claim835(c), payer: p.payer })));
+    return { claims, rows: claims.length, dest: [
+      ['Payments', cur.parsed.payments.length, `remittances to mark posted, ${moneyFull(cur.parsed.payments.reduce((a, p) => a + p.amount, 0))}`, 'dollar'],
+      ['Paid claims', claims.filter(c => !c.denied).length, 'collections', 'check'],
+      ['Denied claims', claims.filter(c => c.denied).length, 'work queue and denial patterns', 'alert'],
+      ['Patient shares', claims.filter(c => c.pr > 0).length, 'patient statements', 'user'],
+    ] };
+  }
+
+  function render() {
+    $('#mapCard').hidden = !cur || cur.kind !== 'csv';
+    $('#reviewCard').hidden = !cur;
+    if (!cur) return;
+    $('#n2').textContent = '2'; $('#n3').textContent = cur.kind === 'csv' ? '3' : '2';
+    if (cur.kind === 'csv') {
+      const P = cur.parsed, used = Object.values(cur.mapping).filter(Boolean);
+      $('#rememberName').textContent = practice().short;
+      $('#mapMeta').textContent = `${used.length} of ${P.headers.length} columns matched`;
+      $('#mapTbl').innerHTML = `<thead><tr><th>Their column</th><th>Examples</th><th>Ledgerline field</th></tr></thead><tbody>${P.headers.map((h, i) => {
+        const ex = P.rows.map(r => r[i]).filter(Boolean).slice(0, 2);
+        const dup = cur.mapping[h] && used.filter(u => u === cur.mapping[h]).length > 1;
+        return `<tr><td class="claim-id" style="color: var(--ink)">${esc(h)}</td><td class="text-[12.5px] muted max-w-[220px] truncate">${ex.map(esc).join(', ') || '<span class="faint">empty</span>'}</td>
+          <td><label class="sr-only" for="m${i}">Field for ${esc(h)}</label><select class="fchip-select" id="m${i}" data-col="${esc(h)}" style="${dup ? 'border-color: var(--crit)' : ''}"><option value="">Skip this column</option>${IM.FIELDS.map(f => `<option value="${f.k}" ${cur.mapping[h] === f.k ? 'selected' : ''}>${f.label}${f.req ? ' (required)' : ''}</option>`).join('')}</select>${dup ? '<span class="req-tag block mt-1">Used twice. Pick one column for this field.</span>' : ''}</td></tr>`;
+      }).join('')}</tbody>`;
+    }
+    const pl = plan();
+    const missing = pl.n?.missing || [];
+    const dupField = cur.kind === 'csv' && Object.values(cur.mapping).filter(Boolean).some((v, i, a) => a.indexOf(v) !== i);
+    $('#dests').innerHTML = missing.length ? `<div class="dest sm:col-span-2" style="border-color: var(--crit)"><svg width="18" height="18" style="color: var(--crit-ink)"><use href="#i-alert"/></svg><span class="text-[13.5px]">Match a column to <b>${missing.join(', ')}</b> before importing.</span></div>`
+      : pl.dest.map(([l, n, where, ic]) => `<div class="dest"><svg width="17" height="17" class="flex-none" style="color: var(--hl)"><use href="#i-${ic}"/></svg><b class="num">${n}</b><span class="text-[13px] leading-tight"><b class="font-semibold block">${l}</b><span class="faint">to ${where}</span></span></div>`).join('');
+    const bad = pl.n?.bad || [];
+    $('#skipped').innerHTML = bad.length && !missing.length ? `<div class="dest" style="align-items: flex-start; border-color: var(--warn)"><svg width="17" height="17" class="flex-none mt-0.5" style="color: var(--warn-ink)"><use href="#i-alert"/></svg><div class="min-w-0 text-[13px]"><b>${bad.length} row${bad.length === 1 ? '' : 's'} will be skipped</b><ul class="mt-1.5 flex flex-col gap-1 muted">${bad.slice(0, 6).map(b => `<li>Row ${b.row}${b.claim ? ` (${esc(b.claim)})` : ''}: ${esc(b.why)}</li>`).join('')}${bad.length > 6 ? `<li class="faint">and ${bad.length - 6} more</li>` : ''}</ul><p class="faint mt-1.5">Fix them in the export and import it again: rows already imported are not duplicated.</p></div></div>` : '';
+    const rows = cur.kind === 'csv' ? (pl.n?.good || []).slice(0, 8) : pl.claims.slice(0, 8);
+    const ST = { denied: 'Denied', rejected: 'Rejected', open: 'Unpaid', paid: 'Paid' };
+    $('#preview').innerHTML = missing.length ? '' : `<thead><tr><th>Claim</th><th>Patient</th><th>Service date</th><th>${cur.kind === 'csv' ? 'Payer' : 'CPT'}</th><th class="r">Billed</th><th class="r">Paid</th><th>Becomes</th></tr></thead><tbody>${rows.map(r => `<tr>
+        <td class="claim-id">${esc(r.claim)}</td><td class="phi">${esc(mask(r.patient || 'Unknown'))}</td><td class="num text-[13px] muted">${r.dos || '—'}</td><td class="text-[13px]">${esc(cur.kind === 'csv' ? r.payer : r.cpt || '—')}</td>
+        <td class="r num">${moneyFull(r.billed)}</td><td class="r num muted">${r.paid != null ? moneyFull(r.paid) : '—'}</td>
+        <td class="text-[12.5px]">${cur.kind === 'csv' ? (r.status === 'denied' ? `Denied ${esc(r.code || '')}` : ST[r.status]) : r.denied ? `Denied ${esc(r.code || '')}` : 'Paid'}</td></tr>`).join('')}</tbody>`;
+    $('#go').textContent = `Import ${pl.rows.toLocaleString()} ${cur.kind === 'csv' ? 'claims' : 'remittance claims'}`;
+    $('#go').disabled = !!missing.length || dupField || !pl.rows;
+  }
+  document.addEventListener('change', e => { const s = e.target.closest('[data-col]'); if (s) { cur.mapping[s.dataset.col] = s.value; render(); } });
+  $('#cancel').addEventListener('click', () => { cur = null; $('#dropTitle').textContent = 'Drop a file here, or choose one'; $('#dropSub').textContent = 'A claims export (.csv) or an 835 remittance (.835, .txt, .edi). Read on this computer only.'; $('#n1').textContent = '1'; $('#n1').classList.remove('done'); render(); });
+
+  // ---------- Import ----------
+  $('#go').addEventListener('click', () => {
+    const c = practice(), id = Date.now().toString(36), pl = plan(), I = L.IMPORTS;
+    // Re-importing the same claim for the same practice replaces the earlier copy instead of duplicating it.
+    if (cur.kind === 'csv') {
+      const keys = new Set(pl.n.good.map(r => r.claim + '|' + r.cpt));
+      I.claims = I.claims.filter(r => !(r.practice === c.id && keys.has(r.claim + '|' + r.cpt)));
+      pl.n.good.forEach(r => I.claims.push({ ...r, practice: c.id, file: id }));
+      if ($('#remember').checked) { saved[c.id] = cur.mapping; try { localStorage.setItem(MAP_KEY, JSON.stringify(saved)); } catch (e) {} }
+    } else {
+      const traces = new Set(cur.parsed.payments.map(p => p.trace));
+      I.payments = I.payments.filter(p => !(p.practice === c.id && traces.has(p.trace)));
+      cur.parsed.payments.forEach(p => I.payments.push({ file: id, practice: c.id, payer: p.payer, trace: p.trace, method: p.method, amount: p.amount, date: p.date,
+        claims: p.claims.map(cl => ({ claim: cl.claim, patient: cl.patient, dos: cl.dos, billed: cl.billed, paid: cl.paid, ...IM.claim835(cl) })) }));
+    }
+    I.files.push({ id, name: cur.name, kind: cur.kind, practice: c.id, rows: pl.rows, skipped: pl.n?.bad.length || 0, at: new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), by: me.name });
+    // Drop records from files whose rows were all replaced.
+    I.files = I.files.filter(f => f.id === id || I.claims.some(r => r.file === f.id) || I.payments.some(p => p.file === f.id));
+    if (!L.saveImports()) return toast('This browser is out of space for imports. Remove an older import and try again.');
+    L.logAudit(me.name, `Imported ${cur.name} for ${c.short}: ${pl.rows} ${cur.kind === 'csv' ? 'claims' : 'remittance claims'}`);
+    location.href = `import.html?done=${id}`;
+  });
+
+  // ---------- History ----------
+  function renderHistory() {
+    const files = L.IMPORTS.files.slice().reverse();
+    $('#history').innerHTML = files.map(f => { const c = L.CLIENTS.find(x => x.id === f.practice), st = L.IMPORT_STATS[f.id] || {};
+      const parts = [['denials', 'to work queue'], ['filing', 'to filing limits'], ['aging', 'to aging'], ['under', 'underpaid'], ['eras', 'remittance(s)'], ['patient', 'patient balances'], ['expired', 'past their deadline']].filter(([k]) => st[k]).map(([k, l]) => `${st[k]} ${l}`);
+      return `<li class="list-btn" style="cursor: default; align-items: flex-start"><svg width="16" height="16" class="flex-none mt-0.5" style="color: var(--hl)"><use href="#i-file"/></svg><span class="min-w-0 flex-1"><b class="block text-[13px] font-semibold truncate">${esc(f.name)}</b><span class="block text-[12px] faint">${c?.short || 'Unknown practice'}, ${f.rows} rows${f.skipped ? `, ${f.skipped} skipped` : ''}. ${f.at}, ${esc(f.by)}</span>${parts.length ? `<span class="block text-[12px] muted mt-1">${parts.join(', ')}</span>` : ''}</span>${R.inScope({ id: f.practice }) ? `<button class="btn btn-ghost btn-sm" data-remove="${f.id}">Remove</button>` : ''}</li>`; }).join('') || '<li class="text-[13px] faint">Nothing yet. Everything you see in Ledgerline is demo data until you import a file.</li>';
+  }
+  document.addEventListener('click', e => {
+    const rm = e.target.closest('[data-remove]'); if (!rm) return;
+    const I = L.IMPORTS, f = I.files.find(x => x.id === rm.dataset.remove);
+    I.claims = I.claims.filter(r => r.file !== f.id); I.payments = I.payments.filter(p => p.file !== f.id); I.files = I.files.filter(x => x.id !== f.id);
+    L.saveImports(); L.logAudit(me.name, `Removed import ${f.name}`);
+    location.href = 'import.html?removed=1';
+  });
+
+  const q = new URLSearchParams(location.search), done = q.get('done');
+  if (done) {
+    const f = L.IMPORTS.files.find(x => x.id === done), st = L.IMPORT_STATS[done] || {};
+    if (f) {
+      $('#doneBar').hidden = false;
+      $('#doneBar').innerHTML = `<svg width="18" height="18" style="color: var(--good)"><use href="#i-check"/></svg><p class="text-[13.5px] mr-auto"><b>${esc(f.name)} imported.</b> ${[st.denials && `${st.denials} denials are in the work queue`, st.filing && `${st.filing} rejections are in filing limits`, st.aging && `${st.aging} unpaid claims are in aging`, st.eras && `${st.eras} remittance${st.eras === 1 ? ' is' : 's are'} ready to mark posted`, st.under && `${st.under} underpaid claim${st.under === 1 ? ' is' : 's are'} in the underpaid queue`, st.patient && `${st.patient} patient balance${st.patient === 1 ? '' : 's'} added`, st.expired && `${st.expired} were past their deadline and only count in denial patterns`].filter(Boolean).join(', ') || 'Paid claims count in collections'}.</p>
+        ${st.denials ? '<a class="btn btn-primary btn-sm" href="queue.html?tab=denials&owner=all">Open the work queue</a>' : ''}${st.eras ? '<a class="btn btn-ghost btn-sm" href="payments.html#eras">Open payments</a>' : ''}<a class="btn btn-ghost btn-sm" href="denials.html">See denial patterns</a>`;
+    }
+    window.history.replaceState(null, '', 'import.html');
+  }
+  if (q.get('removed')) { toast('Import removed. Its records are gone from every page.'); window.history.replaceState(null, '', 'import.html'); }
+  renderHistory();
+})();
+</script>
+</body>
+</html>

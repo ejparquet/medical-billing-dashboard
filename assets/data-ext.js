@@ -256,6 +256,79 @@
     } catch (e) {}
   };
 
+  /* ---------- Imported files: real claims and remittances, saved in this browser ----------
+     Each imported claim lands where a biller would work it: denials go to the work queue and denial
+     patterns, rejections to filing limits, unpaid claims to aging, short payments to underpaid,
+     patient shares to patient balances, and remittances to payment posting. */
+  const IMPORT_KEY = 'll-imports-v1';
+  let IMPORTS = { files: [], claims: [], payments: [] };
+  try { const s = JSON.parse(localStorage.getItem(IMPORT_KEY) || 'null'); if (s && Array.isArray(s.files)) IMPORTS = s; } catch (e) {}
+  L.saveImports = () => { try { localStorage.setItem(IMPORT_KEY, JSON.stringify(IMPORTS)); return true; } catch (e) { return false; } };
+  const TODAY = new Date(2026, 9, 19);
+  const daysAgo = iso => { const [y, m, d] = iso.split('-').map(Number); return Math.round((TODAY - new Date(y, m - 1, d)) / 864e5); };
+  const monthIdx = iso => { const [y, m] = iso.split('-').map(Number); const mon = new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'short' }); return L.MONTHS.findIndex((x, i) => x === mon && L.YEARS[i] === y); };
+  const CARC = { 197: 'auth', 15: 'auth', 62: 'auth', 50: 'nec', 55: 'nec', 56: 'nec', 167: 'nec', 27: 'elig', 26: 'elig', 31: 'elig', 109: 'elig', 200: 'elig', 97: 'code', 234: 'code', B15: 'code', 4: 'mod', 182: 'mod', 16: 'info', 252: 'info', 96: 'info', B7: 'cred', 185: 'cred', 29: 'tf' };
+  const reasonFor = code => {
+    const n = String(code || '').split('-').pop();
+    const k = CARC[n];
+    if (k) return { ...codeOf(k), code: code.startsWith('CO-') || code.startsWith('PR-') ? code : codeOf(k).code };
+    return { k: 'other', code: code || 'Unknown', label: 'Other reason codes', group: 'billing', owner: 'Biller' };
+  };
+  const payerFor = name => {
+    const n = String(name || '').toLowerCase();
+    const known = [['medicare', 'Medicare'], ['medicaid', 'Medicaid (state)'], ['blue', 'BCBS'], ['bcbs', 'BCBS'], ['united', 'UnitedHealthcare'], ['uhc', 'UnitedHealthcare'], ['aetna', 'Aetna'], ['cigna', 'Cigna'], ['humana', 'Humana']];
+    const hit = known.find(([s]) => n.includes(s));
+    return hit ? PAYERS.find(p => p.n === hit[1]) : { n: name || 'Unknown payer', tf: 180, appeal: 90, dtp: 25, imported: true };
+  };
+  const WIN = { auth: .48, nec: .57, elig: .41, code: .74, mod: .7, info: .88, cred: .35, tf: .1, other: .5 };
+  const addDenial = (r, c, p, idBase, file) => {
+    const reason = reasonFor(r.code), deniedAgo = r.deniedOn ? daysAgo(r.deniedOn) : Math.max(0, daysAgo(r.dos) - 30);
+    const daysLeft = p.appeal - deniedAgo;
+    const m = monthIdx(r.deniedOn || r.dos);
+    if (m >= 6) DENIAL_LOG.push({ id: idBase + '-log', client: c, m, payer: p, provider: r.provider || c.providers[0], cpt: r.cpt || '—', reason, amt: r.billed, age: deniedAgo, status: 'open', imported: true });
+    if (daysLeft < 0) return 'expired';
+    QUEUE.denials.push({ type: 'denials', id: idBase, client: c, payer: p, reason, patient: r.patient || 'Unknown patient', dob: '', claim: r.claim, amt: Math.round(r.billed),
+      daysLeft, deniedAgo, dosAgo: daysAgo(r.dos), win: WIN[reason.k] ?? .5, cpt: r.cpt || '—', provider: r.provider || c.providers[0], icd: '—', memberId: '0000', priorAppeals: 0,
+      assignee: c.biller, state: 'open', activity: [], followDays: null, imported: file });
+    return 'queue';
+  };
+  const IMPORT_STATS = {};   // per file: where its rows went
+  IMPORTS.claims.forEach((r, i) => {
+    const c = CLIENTS.find(x => x.id === r.practice); if (!c || !r.dos) return;
+    const p = payerFor(r.payer), id = `imp-${r.file}-${i}`, st = IMPORT_STATS[r.file] ||= { denials: 0, filing: 0, aging: 0, under: 0, patient: 0, paid: 0, expired: 0 };
+    const age = daysAgo(r.dos), m = monthIdx(r.dos);
+    if (m >= 0) { const mo = c.months[m]; mo.claims++; mo.charges += r.billed; if (r.paid > 0) mo.collected += r.paid; if (r.status === 'denied') { mo.denied++; } }
+    if (r.status === 'denied') { const where = addDenial(r, c, p, id, r.file); st[where === 'queue' ? 'denials' : 'expired']++; }
+    else if (r.status === 'rejected') {
+      const daysLeft = p.tf - age;
+      if (daysLeft < 0) st.expired++;
+      else { QUEUE.filing.push({ type: 'filing', id, client: c, payer: p, patient: r.patient || 'Unknown patient', claim: r.claim, amt: Math.round(r.billed), daysLeft, dosAgo: age, status: 'Rejected — not resubmitted', cpt: r.cpt || '—', provider: r.provider || c.providers[0], icd: '—', memberId: '0000', assignee: c.biller, state: 'open', activity: [], followDays: null, imported: r.file }); st.filing++; }
+    } else if (r.status === 'open') { AGED.push({ id, client: c, payer: p, claim: r.claim, cpt: r.cpt || '—', amt: Math.round(r.billed), age, status: age > 45 ? 'No response from payer' : 'In process at payer', lastTouch: Math.min(age, 30), escalated: false, owner: c.biller, imported: r.file }); st.aging++; }
+    else st.paid++;
+    if (r.status === 'paid' && r.expected > 0 && r.paid > 0 && r.paid < r.expected * .97) {
+      QUEUE.under.push({ type: 'under', id: id + '-u', client: c, payer: p, patient: r.patient || 'Unknown patient', claim: r.claim, amt: Math.round(r.expected), contracted: Math.round(r.expected), paid: Math.round(r.paid), paidAgo: Math.max(1, age - 20), pattern: 0, cpt: r.cpt || '—', provider: r.provider || c.providers[0], icd: '—', memberId: '0000', dosAgo: age, assignee: c.biller, state: 'open', activity: [], followDays: null, imported: r.file });
+      st.under++;
+    }
+    if (r.ptBal > 0) { PATIENT_BAL.push({ id: id + '-pt', patient: r.patient || 'Unknown patient', client: c, balance: Math.round(r.ptBal), age, stmts: age > 30 ? 1 : 0, status: 'Statement sent', reason: 'From practice export', imported: r.file }); st.patient++; }
+  });
+  IMPORTS.payments.forEach((pay, j) => {
+    const c = CLIENTS.find(x => x.id === pay.practice); if (!c) return;
+    const p = payerFor(pay.payer), st = IMPORT_STATS[pay.file] ||= { denials: 0, filing: 0, aging: 0, under: 0, patient: 0, paid: 0, expired: 0, eras: 0 };
+    const lines = pay.claims.map(cl => ({ claim: cl.claim, cpt: cl.cpt || '—', billed: cl.billed, allowed: cl.allowed, paid: cl.paid, pr: cl.pr, adj: cl.adj, bad: cl.denied }));
+    const exc = lines.filter(l => l.bad).length;
+    ERAS.unshift({ id: 'ERA-' + (pay.trace || j).toString().slice(-8), client: c, payer: p, claims: lines.length, amount: pay.amount, received: pay.date ? new Date(pay.date + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Imported',
+      trace: (pay.trace || '').toUpperCase().startsWith((pay.method || 'EFT').toUpperCase()) ? pay.trace : `${pay.method || 'EFT'} ${pay.trace || ''}`.trim(), status: exc ? 'exceptions' : 'ready', exceptions: exc, lines, imported: pay.file });
+    st.eras = (st.eras || 0) + 1;
+    const m = pay.date ? monthIdx(pay.date) : -1;
+    if (m >= 0) c.months[m].collected += pay.amount;
+    pay.claims.forEach((cl, i) => {
+      if (cl.denied) { const where = addDenial({ ...cl, dos: cl.dos || pay.date, deniedOn: pay.date, billed: cl.billed, provider: '' }, c, p, `imp-${pay.file}-${j}-${i}`, pay.file); st[where === 'queue' ? 'denials' : 'expired']++; }
+      else st.paid++;
+      if (cl.pr > 0) { PATIENT_BAL.push({ id: `imp-${pay.file}-${j}-${i}-pt`, patient: cl.patient || 'Unknown patient', client: c, balance: Math.round(cl.pr), age: pay.date ? daysAgo(pay.date) : 0, stmts: 0, status: 'Statement sent', reason: 'Patient share on remittance', imported: pay.file }); st.patient++; }
+    });
+  });
+  L.IMPORTS = IMPORTS; L.IMPORT_STATS = IMPORT_STATS;
+
   Object.assign(L, { CODES, GROUPS, codeOf, DENIAL_LOG, AGED, STAGES, CRED, ERAS, DEPOSITS, PATIENT_BAL, REQUESTS, WEEKS, PRODUCTIVITY, CODER, USERS, ONBOARDING, IMPORT_COLS, PROVIDERS_BY });
   L.restore();   // saved follow-ups and appeal stages override the generated ones
 })();

@@ -59,6 +59,10 @@ window.CLAIMS = (() => {
   const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
   const DENIAL_INFO = {
+    mod:  { why: 'A modifier was missing or does not match the documentation for this procedure.', fix: ['Check which modifier the payer expects (25, 59, XS, LT/RT)', 'Confirm the note supports it, or ask the provider for an addendum', 'Send a corrected claim'] },
+    cred: { why: 'The rendering provider is not enrolled with this payer on the date of service.', fix: ['Check enrollment status with the payer', 'Hold until enrollment is approved, then resubmit with the effective date', 'Bill under the group NPI only if the contract allows'] },
+    tf:   { why: 'The payer received the claim after its filing limit.', fix: ['Find proof of timely filing: the clearinghouse acceptance report', 'Appeal with that proof attached', 'Without proof, this usually has to be written off'] },
+    other: { why: 'The payer used a reason code Ledgerline does not have guidance for yet.', fix: ['Read the remark code on the remittance', 'Call the payer to confirm what is needed', 'Correct and resubmit, or appeal'] },
     auth: { why: 'Service required prior authorization and none was on file with the payer.', fix: ['Request retro-authorization, or pull proof the auth was obtained', 'Attach clinical notes for the date of service', 'Include a letter of medical necessity from the provider'] },
     nec:  { why: 'Payer considers the service not medically necessary for the diagnosis billed.', fix: ['Attach progress notes that support the diagnosis', 'Cite the payer’s coverage policy (LCD/NCD or medical policy)', 'Document prior conservative treatment'] },
     elig: { why: 'Coverage was inactive or terminated on the date of service.', fix: ['Re-run eligibility (270/271) for the date of service', 'If other coverage is found, bill the correct payer', 'Otherwise move balance to patient with a coverage update form'] },
@@ -72,6 +76,7 @@ window.CLAIMS = (() => {
     'Rejected — invalid NPI': { why: 'Clearinghouse rejection: rendering NPI is not enrolled with this payer.', fix: ['Confirm the provider’s enrollment status with the payer', 'Bill under the enrolled group NPI if the contract allows', 'Resubmit and keep proof of timely filing'] },
   };
   const ATTACH = {
+    mod: ['Visit or procedure note supporting the modifier'], cred: ['Enrollment approval with the effective date'], tf: ['Clearinghouse acceptance report (proof of timely filing)'], other: ['Remittance advice for this claim'],
     auth: ['Clinical notes for the date of service', 'Record of the authorization request', 'Letter of medical necessity'],
     nec: ['Progress notes supporting the diagnosis', 'Payer coverage policy citation', 'Prior treatment history'],
     elig: ['271 eligibility response for the date of service', 'Copy of the insurance card'],
@@ -79,6 +84,10 @@ window.CLAIMS = (() => {
     info: ['Corrected claim (frequency code 7)'],
   };
   const ARGUMENT = {
+    mod: 'The enclosed note documents a significant, separately identifiable service, which supports the modifier now added to the claim.',
+    cred: 'The provider’s enrollment with your plan was effective on the date of service, as the enclosed approval shows.',
+    tf: 'This claim was filed on time. The enclosed clearinghouse acceptance report shows the date it was received.',
+    other: 'We believe this claim was processed in error and ask that it be reviewed and reprocessed.',
     auth: 'Authorization was requested before the date of service. The enclosed records show the service was medically required and could not be delayed, and we ask that the authorization be applied to this date.',
     nec: 'The enclosed progress notes document the diagnosis and the conservative treatment that failed before this service, which meets the criteria in your published coverage policy.',
     elig: 'Our eligibility response shows the patient’s coverage was active on the date of service. A copy is enclosed.',
@@ -224,7 +233,7 @@ Ledgerline, for ${q.client.name}`;
     open('Fix and resubmit', formWrap('resubmit', `<input type="hidden" name="id" value="${q.id}">
       <div class="d-sec">${claimSummary(q)}<p class="text-[12.5px] muted mt-3 flex flex-wrap items-center gap-2">${deadlineChip(q.daysLeft)}<span>${q.payer.n} stops accepting it on ${dayStr(q.daysLeft)}</span></p></div>
       <div class="d-sec"><h4>${q.status}</h4><p class="text-[13px] muted mb-3">${FILING_INFO[q.status].why}</p><div class="grid gap-3">${fields}</div></div>
-      <div class="d-sec"><label class="check-row"><input type="checkbox" name="proof" checked>Save the clearinghouse acceptance report as proof of timely filing</label></div>`), { foot: footBtns('Resubmit claim'), ...back(q) });
+      <div class="d-sec"><p class="text-[13px] muted leading-[1.55] mb-3">Make the correction and send the claim from ${q.client.pm}. Ledgerline tracks it from here.</p><label class="check-row"><input type="checkbox" name="proof" checked>The clearinghouse acceptance report is saved as proof of timely filing</label></div>`), { foot: footBtns('Mark as resubmitted'), ...back(q) });
   }
   function signoffDrawer(q) {
     open('Request sign-off', formWrap('signoff', `<input type="hidden" name="id" value="${q.id}"><div class="d-sec">${claimSummary(q)}</div>
@@ -344,9 +353,9 @@ Ledgerline, for ${q.client.name}`;
         return done(who ? `${q.claim} assigned to ${who}` : `${q.claim} is unassigned`);
       }
       case 'resubmit':
-        q.state = 'resubmitted'; record(q, `Corrected and resubmitted to ${q.payer.n}`);
+        q.state = 'resubmitted'; record(q, `Corrected and resubmitted to ${q.payer.n} from ${q.client.pm}`);
         logAudit(ME(), `Resubmitted ${q.claim} to ${q.payer.n}`);
-        return done(`${q.claim} resubmitted. The acceptance report is saved as proof of timely filing.`);
+        return done(`${q.claim} marked as resubmitted. Ledgerline watches for the payer’s response.`);
       case 'signoff':
         q.state = 'signoff-requested'; record(q, `Asked ${q.provider} to sign the note, needed ${fd.get('by').toLowerCase()}`);
         return done(`Sign-off request sent to ${q.provider}`);

@@ -6,6 +6,7 @@
 <title>Ledgerline Admin</title>
 <meta name="description" content="Users and permissions by practice, onboarding new practices, data imports and the HIPAA audit log.">
 <script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script>try { if (!localStorage.getItem('ll-session') && !sessionStorage.getItem('ll-session') && !/[?&]as=/.test(location.search)) location.replace('login.html?next=' + encodeURIComponent(location.pathname.split('/').pop() + location.search + location.hash)); } catch (e) {}</script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -65,9 +66,9 @@
         <ul id="sources"></ul>
       </div>
       <div class="card xl:col-span-7 p-5 sm:p-6 min-w-0">
-        <div class="flex flex-wrap items-center gap-3"><div><h2 class="sec-title">Column mapping: Riverside Urgent Care</h2><p class="text-[12.5px] faint mt-0.5">From <span class="claim-id">riverside_claims_oct.csv</span>, eClinicalWorks export, 1,412 rows</p></div></div>
+        <div class="flex flex-wrap items-center gap-3"><div><h2 class="sec-title">Imported files and saved mappings</h2><p class="text-[12.5px] faint mt-0.5">Claims exports (CSV) and 835 remittances. Each practice’s column mapping is remembered for its next export.</p></div><a class="btn btn-primary btn-sm ml-auto" href="import.html"><svg width="14" height="14"><use href="#i-download"/></svg>Import a file</a></div>
         <div class="tbl-wrap mt-4"><table class="tbl min-w-[560px]" id="mapping"></table></div>
-        <div class="flex flex-wrap items-center gap-2 mt-5"><p class="text-[12.5px] faint mr-auto" id="mapNote"></p><button class="btn btn-ghost btn-sm" id="testImport">Run a test import</button><button class="btn btn-primary btn-sm" id="saveMap">Save mapping</button></div>
+        <p class="text-[12.5px] faint mt-4" id="mapNote"></p>
       </div>
     </div>
   </section>
@@ -143,7 +144,7 @@
   function renderOnboarding() {
     const o = L.ONBOARDING, done = o.steps.filter(s => s.done).length;
     if (state.tab === 'onboarding') $('#summary').innerHTML = `<b style="color: var(--ink)">${o.name}</b> starts ${o.start}. ${done} of ${o.steps.length} setup steps are done.`;
-    const act = { 'Payer enrollments': ['Open credentialing', 'href="denials.html#credentialing"'], 'Fee schedule': ['Upload fee schedule', 'data-step="fee"'], 'Data import': ['Map the import', 'data-tab="imports"'], 'Client portal users': ['Invite practice manager', 'data-edit="new"'] };
+    const act = { 'Payer enrollments': ['Open credentialing', 'href="denials.html#credentialing"'], 'Fee schedule': ['Upload fee schedule', 'data-step="fee"'], 'Data import': ['Import the first export', 'href="import.html"'], 'Client portal users': ['Invite practice manager', 'data-edit="new"'] };
     $('#onboarding').innerHTML = `<div class="flex flex-wrap items-center gap-3"><h2 class="sec-title">${o.name}</h2><span class="text-[12.5px] faint">${o.spec}, ${o.pm}, ${o.fee}% of collections</span><span class="ml-auto num text-[13px] muted">${done} of ${o.steps.length}</span></div>
       <div class="prog mt-3"><i style="transform: scaleX(${done / o.steps.length})"></i></div>
       <ol class="mt-4">${o.steps.map((s, i) => `<li class="step-row"><span class="step-dot ${s.done ? 'done' : ''}">${s.done ? '<svg width="12" height="12"><use href="#i-check"/></svg>' : i + 1}</span><div><b class="text-[13.5px] font-semibold">${s.label}</b><p class="text-[12.5px] ${s.done ? 'faint' : 'muted'} mt-0.5">${s.note}</p></div>
@@ -155,10 +156,11 @@
     if (state.tab === 'imports') $('#summary').innerHTML = `${L.CLIENTS.filter(c => c.sync.ok).length} of ${L.CLIENTS.length} practice systems synced in the last hour. ${L.CLIENTS.some(c => !c.sync.ok) ? '<b style="color: var(--crit-ink)">Willow BH’s SimplePractice sync is failing.</b>' : ''}`;
     $('#sources').innerHTML = L.CLIENTS.map(c => `<li class="flex items-center gap-3 px-5 sm:px-6 py-3 border-b text-[13px]" style="border-color: var(--line)"><span class="ring-sync" style="background: ${c.sync.ok ? 'var(--good)' : 'var(--crit)'}"></span><span class="min-w-0 flex-1"><b class="font-semibold">${c.short}</b><span class="block text-[12px] faint">${c.pm}, ${c.sync.ok ? `synced ${c.sync.ago} ago` : `failed, last good sync ${c.sync.ago} ago`}</span></span>${c.sync.ok ? '' : `<button class="btn btn-ghost btn-sm" data-resync="${c.id}"><svg width="14" height="14"><use href="#i-refresh"/></svg>Retry</button>`}</li>`).join('') +
       `<li class="flex items-center gap-3 px-5 sm:px-6 py-3 text-[13px]"><span class="ring-sync" style="background: var(--good)"></span><span><b class="font-semibold">Clearinghouse remittances</b><span class="block text-[12px] faint">Nightly at 02:00, 1,284 ERAs last night</span></span></li>`;
-    const cols = L.IMPORT_COLS, unmapped = cols.filter(c => !c.to).length;
-    $('#mapping').innerHTML = `<thead><tr><th>Column in their file</th><th>Example</th><th></th><th>Ledgerline field</th></tr></thead><tbody>${cols.map((c, i) => `<tr><td class="claim-id" style="color: var(--ink)">${c.src}</td><td class="claim-id">${c.sample}</td><td class="map-arrow"><svg width="14" height="14"><use href="#i-chev"/></svg></td>
-        <td><label class="sr-only" for="map${i}">Field for ${c.src}</label><select class="fchip-select" id="map${i}" data-map="${i}" style="${c.to ? '' : 'border-color: var(--warn)'}"><option value="">Choose a field</option>${TARGETS.map(t => `<option ${c.to === t ? 'selected' : ''}>${t}</option>`).join('')}</select></td></tr>`).join('')}</tbody>`;
-    $('#mapNote').innerHTML = unmapped ? `<span style="color: var(--warn-ink)">${unmapped} column${unmapped === 1 ? '' : 's'} still need a field.</span>` : 'Every column is mapped.';
+    let maps = {}; try { maps = JSON.parse(localStorage.getItem('ll-mappings-v1') || '{}'); } catch (e) {}
+    const files = L.IMPORTS.files.slice().reverse();
+    $('#mapping').innerHTML = `<thead><tr><th>File</th><th>Practice</th><th class="r">Rows</th><th>Imported</th></tr></thead><tbody>${files.map(f => `<tr><td><span class="claim-id" style="color: var(--ink)">${esc(f.name)}</span><div class="text-[12px] faint">${f.kind === '835' ? '835 remittance' : 'Claims export'}</div></td><td class="text-[13px]">${short(f.practice) || ''}</td><td class="r num">${f.rows}${f.skipped ? `<div class="text-[12px]" style="color: var(--warn-ink)">${f.skipped} skipped</div>` : ''}</td><td class="text-[13px] muted">${f.at}, ${esc(f.by)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No files imported yet. Until then, every page shows demo data.</td></tr>'}</tbody>`;
+    const mapped = Object.entries(maps);
+    $('#mapNote').innerHTML = mapped.length ? `Saved mappings: ${mapped.map(([id, m]) => `${short(id)} (${Object.values(m).filter(Boolean).length} columns)`).join(', ')}.` : 'No saved mappings yet. The first import for a practice saves one.';
   }
 
   const KIND = { phi: /reveal|patient name|PHI/i, export: /download|export|printed/i, signin: /signed in|sign-in/i, access: /access|invite|moved|assigned/i };
@@ -190,12 +192,10 @@
         <div class="grid grid-cols-2 gap-3"><label class="field">Tax ID<input class="input num" name="tin" placeholder="12-3456789" autocomplete="off"></label><label class="field">Group NPI<input class="input num" name="npi" inputmode="numeric" autocomplete="off"></label></div>
         <div class="grid grid-cols-2 gap-3"><label class="field">Fee, % of collections<input class="input num" name="fee" value="6.0" inputmode="decimal"></label><label class="field">Go-live date<input class="input" type="date" name="start" value="2026-12-01"></label></div>
         <label class="check-row"><input type="checkbox" name="baa" required>The agreement and BAA are signed</label></div></form>`, { foot: '<button class="btn btn-primary ml-auto" type="submit" form="drawerForm">Start onboarding</button>' });
-    if (e.target.closest('#saveMap')) { L.logAudit(me.name, 'Saved the Riverside Urgent Care import mapping'); return toast(L.IMPORT_COLS.some(c => !c.to) ? 'Mapping saved. Unmapped columns are skipped on import.' : 'Mapping saved'); }
-    if (e.target.closest('#testImport')) { const miss = L.IMPORT_COLS.filter(c => !c.to).length; return toast(`Test import: 1,412 rows read, 1,398 ready, 14 missing a payer${miss ? `, ${miss} column skipped` : ''}`); }
     if (e.target.closest('#aDl')) { download('audit-log.csv', [['Time', 'Who', 'What'], ...L.audit.map(a => [a.t, a.who, a.what])]); L.logAudit(me.name, 'Downloaded the audit log'); toast('Audit log downloaded'); render(); }
   });
   document.addEventListener('change', e => {
-    const m = e.target.closest('[data-map]'); if (m) { const c = L.IMPORT_COLS[+m.dataset.map]; c.to = m.value || null; if (c.to === 'Skip this column') c.to = 'Skip this column'; renderImports(); }
+
   });
   $('#aq').addEventListener('input', e => { state.aq = e.target.value.trim().toLowerCase(); renderAudit(); });
   document.addEventListener('submit', e => {

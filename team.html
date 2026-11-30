@@ -6,6 +6,7 @@
 <title>Ledgerline Team</title>
 <meta name="description" content="Biller productivity, workload against capacity, practice assignments and escalations.">
 <script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script>try { if (!localStorage.getItem('ll-session') && !sessionStorage.getItem('ll-session') && !/[?&]as=/.test(location.search)) location.replace('login.html?next=' + encodeURIComponent(location.pathname.split('/').pop() + location.search + location.hash)); } catch (e) {}</script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +32,7 @@
 
   <section class="card mt-8 overflow-hidden">
     <div class="px-5 sm:px-6 pt-5 pb-4 flex flex-wrap items-center gap-3 border-b" style="border-color: var(--line)">
-      <div><h2 class="sec-title">This week, by person</h2><p class="text-[12.5px] faint mt-0.5">Monday to today. The small bars show the last four weeks.</p></div>
+      <div><h2 class="sec-title">This week, by person</h2><p class="text-[12.5px] faint mt-0.5">Monday to today, including work logged on claims today. The small bars show the last four weeks.</p></div>
       <button class="btn btn-ghost btn-sm ml-auto" id="dl"><svg width="14" height="14"><use href="#i-download"/></svg>Download</button>
     </div>
     <div class="tbl-wrap"><table class="tbl min-w-[960px]" id="people"></table></div>
@@ -66,20 +67,26 @@
   const openFor = n => L.ALL().filter(q => q.assignee === n && (q.type === 'appeals' ? !q.appeal.outcome : q.state === 'open')).length;
   const bars = (vals, color) => { const max = Math.max(...vals, 1); return `<svg width="${vals.length * 9}" height="22" aria-hidden="true">${vals.map((v, i) => `<rect x="${i * 9}" y="${22 - Math.max(2, v / max * 22)}" width="6" height="${Math.max(2, v / max * 22)}" rx="2" style="fill: ${color}; opacity: ${i === vals.length - 1 ? 1 : .5}"/>`).join('')}</svg>`; };
 
+  // Work logged in Ledgerline today (appeals, calls, follow-ups, fixes), added to the week so far.
+  const liveFor = name => {
+    const acts = L.ALL().flatMap(q => q.activity.filter(a => a.who === name).map(a => ({ q, a })));
+    return { worked: new Set(acts.map(x => x.q.id)).size, appeals: acts.filter(x => /^Sent level/.test(x.a.what)).length, calls: acts.filter(x => /^Payer call/.test(x.a.what)).length,
+      recovered: [...new Set(acts.filter(x => /recovered/.test(x.a.what)).map(x => x.q))].reduce((a, q) => a + (q.appeal?.recovered || 0), 0) };
+  };
   function render() {
     const T = L.TEAM, open = T.map(t => openFor(t.name)), cap = T.reduce((a, t) => a + t.capacity, 0), used = open.reduce((a, b) => a + b, 0);
-    const wk = T.map(t => L.PRODUCTIVITY[t.name][3]);
+    const wk = T.map(t => { const base = L.PRODUCTIVITY[t.name][3], lv = liveFor(t.name); return { ...base, worked: base.worked + lv.worked, appeals: base.appeals + lv.appeals, calls: base.calls + lv.calls, recovered: base.recovered + lv.recovered, live: lv }; });
     $('#summary').innerHTML = `${T.length} people working ${L.CLIENTS.length} practices. This week the team worked <b class="num" style="color: var(--ink)">${wk.reduce((a, w) => a + w.worked, 0)}</b> claims, sent <b class="num" style="color: var(--ink)">${wk.reduce((a, w) => a + w.appeals, 0)}</b> appeals and recovered <b class="num" style="color: var(--good-ink)">${moneyFull(wk.reduce((a, w) => a + w.recovered, 0))}</b>.`;
     $('#capacity').innerHTML = `<div class="flex items-baseline gap-2"><b class="font-display text-[34px] num" style="font-weight: 400">${pct(used / cap, 0)}</b><span class="text-[13px] muted">of capacity in use</span><span class="ml-auto text-[13px] muted num">${used} of ${cap} open claims</span></div>
       <div class="prog mt-3"><i style="transform: scaleX(${Math.min(1, used / cap)}); ${used / cap > .85 ? 'background: var(--crit)' : ''}"></i></div>
       <p class="text-[12.5px] faint mt-3">Capacity is the number of open claims a person can keep moving each week without deadlines slipping.</p>`;
 
     $('#people').innerHTML = `<thead><tr><th class="pl-5 sm:pl-6">Person</th><th>Practices</th><th>Open claims</th><th class="r">Worked</th><th class="r">Appeals</th><th class="r">Payer calls</th><th class="r">Recovered</th><th>4 weeks</th></tr></thead><tbody>${T.map((t, i) => {
-      const w = L.PRODUCTIVITY[t.name], cur = w[3], load = open[i] / t.capacity, prs = L.CLIENTS.filter(c => c.biller === t.name);
+      const w = L.PRODUCTIVITY[t.name], cur = wk[i], today = n => n ? `<span class="block text-[11.5px]" style="color: var(--good-ink)">+${n} today</span>` : '', load = open[i] / t.capacity, prs = L.CLIENTS.filter(c => c.biller === t.name);
       return `<tr><td class="pl-5 sm:pl-6"><span class="flex items-center gap-3"><span class="avatar">${t.initials}</span><span class="leading-tight"><b class="block text-[13.5px] font-semibold">${t.name}</b><span class="text-[12px] faint">${t.role}</span></span></span></td>
         <td class="text-[13px] muted">${prs.length ? prs.map(c => c.short).join(', ') : 'All, as lead'}</td>
         <td><div class="flex items-center gap-2"><div class="mini-bar w-20"><i style="display:block;height:100%;width:${Math.min(100, load * 100)}%;background:${load > .85 ? 'var(--crit)' : load > .65 ? 'var(--warn)' : 'var(--hl)'};border-radius:99px"></i></div><span class="num text-[12.5px] ${load > .85 ? '' : 'muted'}" style="${load > .85 ? 'color: var(--crit-ink); font-weight: 600' : ''}">${open[i]} / ${t.capacity}</span></div></td>
-        <td class="r num">${cur.worked}</td><td class="r num">${cur.appeals}</td><td class="r num">${cur.calls}</td><td class="r num font-semibold">${t.name === 'Luis Ortega' ? `<span title="Payments posted">${money(cur.posted)} posted</span>` : moneyFull(cur.recovered)}</td>
+        <td class="r num">${cur.worked}${today(cur.live.worked)}</td><td class="r num">${cur.appeals}${today(cur.live.appeals)}</td><td class="r num">${cur.calls}${today(cur.live.calls)}</td><td class="r num font-semibold">${t.name === 'Luis Ortega' ? `<span title="Payments posted">${money(cur.posted)} posted</span>` : moneyFull(cur.recovered)}</td>
         <td>${bars(w.map(x => t.name === 'Luis Ortega' ? x.posted : x.recovered), 'var(--hl)')}</td></tr>`; }).join('')}
       <tr><td class="pl-5 sm:pl-6 text-[13px] faint" colspan="8">${L.CODER.name}, ${L.CODER.role.toLowerCase()}, reviews coding denials for Harbor, Northgate and Bayview. Coding work is tracked on the Denials page.</td></tr></tbody>`;
 

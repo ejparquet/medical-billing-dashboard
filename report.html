@@ -6,6 +6,7 @@
 <title>Ledgerline Client Report</title>
 <meta name="description" content="Month-end billing performance report for a practice, with no patient information. Print or save as PDF.">
 <script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script>try { if (!localStorage.getItem('ll-session') && !sessionStorage.getItem('ll-session') && !/[?&]as=/.test(location.search)) location.replace('login.html?next=' + encodeURIComponent(location.pathname.split('/').pop() + location.search + location.hash)); } catch (e) {}</script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

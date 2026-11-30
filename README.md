@@ -2,7 +2,9 @@
 
 A multi-client revenue cycle concept for independent medical billing companies. Static HTML pages (Tailwind via CDN) sharing one data layer, light and dark themes.
 
-**All data is generated demo data — no real patient information.**
+**Demo data is generated, with no real patient information.** Imported files are added on top of it, and the top bar says which you are looking at.
+
+Ledgerline is a layer on top of each practice's billing system: claims are still sent and payments still posted there. Ledgerline reads their exports and remittances, and tracks the work (appeals, follow-ups, resubmissions, posting, statements) until each dollar is collected.
 
 ## Who logs in, and where they land
 
@@ -14,6 +16,8 @@ A multi-client revenue cycle concept for independent medical billing companies. 
 | Coder | Priya Nair | Denials, coding review | Denial patterns and coding review for assigned practices |
 | Practice user | Dr. Ellen Park (Cedar Ridge) | Client portal | Their own practice only, read-only except answering requests |
 | Admin | Sam Ito | Admin | Users and permissions, onboarding, imports, audit log |
+
+Start at `login.html`. For now any username and password works: pick who to sign in as, or type a demo person's name (for example "jordan") to pick them. Every page sends you to sign in first, and "Sign out" is in the profile menu.
 
 Switch roles with the "Preview as" menu (top right), or add `?as=owner|manager|jordan|ama|luis|coder|client|admin` to any URL. Opening a page a role cannot see sends you to that role's home.
 
@@ -27,6 +31,7 @@ Switch roles with the "Preview as" menu (top right), or add `?as=owner|manager|j
 - `team.html` — **Team**: productivity per person, workload against capacity, practice assignments, escalations, room for a new client.
 - `report.html` — **Client reports**: month-end report per practice, send through the portal or on a schedule.
 - `portal.html` — **Client portal**: requests from the billing team, collections, denial and A/R trends, statements, invoice with fee calculation.
+- `import.html` — **Import data**: a claims export (CSV) from a practice's billing system or an 835 remittance from the clearinghouse. Columns are guessed from their names, can be changed, and are remembered per practice. A review shows where each row will go and which rows are skipped and why. Imported records join the work queue, denial patterns, aging, underpaid, payments, patient balances and portfolio totals; re-importing the same claims replaces them, and an import can be removed. Try it with `samples/sample-claims.csv` and `samples/sample-remittance.835`. Files are read in the browser and saved in this browser only.
 - `admin.html` — **Admin**: users and practice access, role permission matrix, onboarding checklist, column mapping for imports, audit log.
 
 ## Claim actions (shared drawer)

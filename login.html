@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline Sign In</title>
+<meta name="description" content="Sign in to Ledgerline. In this demo any username and password works.">
+<script>try { const t = localStorage.getItem('ll-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/glass.css">
+<style>
+  .login-wrap { position: relative; z-index: 2; min-height: 100vh; display: grid; align-items: center; padding: 24px 16px 40px; }
+  @media (min-width: 1024px) { .login-wrap { grid-template-columns: minmax(0, 1fr) 520px; gap: 64px; max-width: 1180px; margin: 0 auto; padding: 40px 32px; } }
+  .login-card { padding: 28px; border-radius: 30px; }
+  @media (max-width: 639px) { .login-card { padding: 22px 18px; } }
+  .who-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 479px) { .who-grid { grid-template-columns: minmax(0, 1fr); } }
+  .who { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 16px; border: 1px solid var(--line); cursor: pointer; min-width: 0; transition: border-color .2s, background-color .2s, transform .3s var(--spring); }
+  .who:hover { border-color: var(--line-strong); background: var(--hl-soft); }
+  .who:active { transform: scale(.98); }
+  .who:has(input:checked) { border-color: var(--hl); background: var(--hl-soft); box-shadow: 0 0 0 1px var(--hl); }
+  .who:has(input:focus-visible) { outline: 2px solid var(--hl); outline-offset: 2px; }
+  .who input { position: absolute; opacity: 0; pointer-events: none; }
+  .err { font-size: 12.5px; font-weight: 500; color: var(--crit-ink); }
+  .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 99px; color: var(--ink-3); transition: color .2s, background-color .2s; }
+  .pw-toggle:hover { color: var(--ink); background: var(--sunken); }
+  .pw-toggle:focus-visible { outline: 2px solid var(--hl); outline-offset: 1px; }
+  .pw-toggle:active { transform: translateY(-50%) scale(.92); }
+</style>
+</head>
+<body>
+<div class="canvas-bg" aria-hidden="true"></div>
+<svg class="grain" aria-hidden="true" width="100%" height="100%"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .18 0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>
+<script src="assets/icons.js"></script>
+
+<main class="login-wrap">
+  <section class="hidden lg:block min-w-0">
+    <div class="flex items-center gap-3">
+      <span class="round-btn" style="color: var(--hl)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2.5c.6 4.6 2.6 7.6 7.5 9.5-4.9 1.9-6.9 4.9-7.5 9.5-.6-4.6-2.6-7.6-7.5-9.5 4.9-1.9 6.9-4.9 7.5-9.5z"/></svg></span>
+      <span class="font-display text-[24px]" style="font-weight: 500">Ledgerline</span>
+    </div>
+    <h1 class="font-display mt-10" style="font-size: clamp(48px, 5vw, 68px)">Every claim, every practice, one queue.</h1>
+    <p class="muted mt-5 text-[16px] leading-[1.7] max-w-[46ch]">Billers work denials and deadlines in order of what they are worth. Practices see their own numbers, statements and requests.</p>
+    <ul class="mt-10 flex flex-col gap-3 text-[13.5px] muted">
+      <li class="flex items-center gap-3"><svg width="16" height="16" style="color: var(--hl)"><use href="#i-lock"/></svg>Patient details stay masked until someone gives a reason</li>
+      <li class="flex items-center gap-3"><svg width="16" height="16" style="color: var(--hl)"><use href="#i-shield"/></svg>Every sign-in, reveal and download is recorded</li>
+      <li class="flex items-center gap-3"><svg width="16" height="16" style="color: var(--hl)"><use href="#i-users"/></svg>Each person sees only the practices assigned to them</li>
+      <li class="flex items-center gap-3"><svg width="16" height="16" style="color: var(--hl)"><use href="#i-refresh"/></svg>Works on top of each practice’s billing system, from its claim exports and 835s</li>
+    </ul>
+  </section>
+
+  <section class="card login-card floating w-full max-w-[520px] mx-auto">
+    <div class="flex items-center gap-3">
+      <span class="round-btn lg:hidden" style="color: var(--hl)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2.5c.6 4.6 2.6 7.6 7.5 9.5-4.9 1.9-6.9 4.9-7.5 9.5-.6-4.6-2.6-7.6-7.5-9.5 4.9-1.9 6.9-4.9 7.5-9.5z"/></svg></span>
+      <h2 class="font-display text-[34px]">Sign in</h2>
+      <div class="ml-auto" id="themeSlot"></div>
+    </div>
+    <p class="text-[13px] muted mt-2 flex items-start gap-2 leading-[1.5]" id="notice"><svg width="14" height="14" class="flex-none mt-[3px]" style="color: var(--hl)"><use href="#i-spark"/></svg><span>Demo: any username and password works. Pick who to sign in as below.</span></p>
+
+    <form id="loginForm" class="mt-6 grid gap-4" novalidate>
+      <label class="field">Username
+        <input class="input" name="user" id="user" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="For example jordan.pike" aria-describedby="userErr">
+        <span class="err" id="userErr" hidden>Enter a username.</span>
+      </label>
+      <label class="field">Password
+        <span class="relative block">
+          <input class="input w-full pr-11" type="password" name="pass" id="pass" autocomplete="current-password" aria-describedby="passErr">
+          <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password" aria-pressed="false"><svg width="16" height="16"><use href="#i-eye"/></svg></button>
+        </span>
+        <span class="err" id="passErr" hidden>Enter a password.</span>
+      </label>
+
+      <fieldset class="mt-1">
+        <legend class="text-[12.5px] font-semibold muted">Sign in as</legend>
+        <div id="who"></div>
+      </fieldset>
+
+      <label class="check-row py-2"><input type="checkbox" name="remember" checked>Keep me signed in on this computer</label>
+      <button class="btn btn-primary w-full justify-center h-[44px] text-[14px]" type="submit" id="submit">Sign in</button>
+    </form>
+
+    <p class="text-[12px] faint mt-5 flex items-start gap-2 leading-[1.5]"><svg width="13" height="13" class="flex-none mt-[2px]"><use href="#i-shield"/></svg>This system contains protected health information. Use is limited to authorized staff and practices, and access is logged.</p>
+  </section>
+</main>
+
+<div class="toast floating px-4 py-3 text-[13.5px] font-medium flex items-center gap-2" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/data-ext.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/roles.js"></script>
+<script>
+(() => {
+  const { $, $$, esc } = window.UI;
+  const { PERSONAS } = window.ROLES;
+  $('#themeSlot').innerHTML = window.UI.themeSwitchHtml; window.UI.initTheme();
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('signedout')) $('#notice').innerHTML = `<svg width="14" height="14" class="flex-none mt-[3px]" style="color: var(--good)"><use href="#i-check"/></svg><span>You are signed out. Patient information is cleared from this screen.</span>`;
+  let last = 'manager';
+  try { last = localStorage.getItem('ll-persona') || last; } catch (e) {}
+  if (!PERSONAS[last]) last = 'manager';
+
+  const groups = [['Billing company', ['owner', 'manager', 'jordan', 'ama', 'luis', 'coder', 'admin']], ['Client practice', ['client']]];
+  $('#who').innerHTML = groups.map(([g, keys]) => `<p class="text-[12px] faint mt-3 mb-2">${g}</p><div class="who-grid">${keys.map(k => { const p = PERSONAS[k]; return `<label class="who"><input type="radio" name="persona" value="${k}" ${k === last ? 'checked' : ''}><span class="avatar" style="width:30px;height:30px;font-size:11px">${p.initials}</span><span class="min-w-0 leading-tight"><b class="block text-[13px] font-semibold truncate">${esc(p.name)}</b><span class="block text-[12px] faint truncate">${esc(p.role === 'client' ? 'Practice user, Cedar Ridge' : p.title)}</span></span></label>`; }).join('')}</div>`).join('');
+
+  // Typing a demo person's name (or first name) picks them.
+  $('#user').addEventListener('input', e => {
+    const v = e.target.value.toLowerCase().replace(/[^a-z]/g, ' ').trim();
+    $('#userErr').hidden = true;
+    if (!v) return;
+    const hit = Object.entries(PERSONAS).find(([, p]) => { const parts = p.name.toLowerCase().replace(/^dr\.\s*/, '').split(' '); return v.split(' ').some(w => w.length > 2 && parts.includes(w)); });
+    if (hit) document.querySelector(`input[name="persona"][value="${hit[0]}"]`).checked = true;
+  });
+  $('#pass').addEventListener('input', () => { $('#passErr').hidden = true; });
+  $('#pwToggle').addEventListener('click', () => {
+    const show = $('#pass').type === 'password';
+    $('#pass').type = show ? 'text' : 'password';
+    $('#pwToggle').setAttribute('aria-pressed', show); $('#pwToggle').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    $('#pwToggle').innerHTML = `<svg width="16" height="16"><use href="#i-${show ? 'eye-off' : 'eye'}"/></svg>`;
+  });
+
+  $('#loginForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const fd = new FormData(e.target), user = String(fd.get('user')).trim(), pass = String(fd.get('pass'));
+    $('#userErr').hidden = !!user; $('#passErr').hidden = !!pass;
+    if (!user) return $('#user').focus();
+    if (!pass) return $('#pass').focus();
+    const key = fd.get('persona'), p = PERSONAS[key];
+    const session = JSON.stringify({ user, persona: key, at: Date.now() });
+    try {
+      localStorage.setItem('ll-persona', key);
+      (fd.get('remember') ? localStorage : sessionStorage).setItem('ll-session', session);
+      if (!fd.get('remember')) localStorage.removeItem('ll-session');
+    } catch (err) {}
+    window.LEDGER.logAudit(p.name, `Signed in as ${user}`);
+    $('#submit').disabled = true; $('#submit').textContent = 'Signing in…';
+    const next = params.get('next');
+    const safe = next && /^[a-z]+\.html([?#].*)?$/.test(next) && !next.startsWith('login') ? next : p.home;
+    location.href = safe;
+  });
+  $('#user').focus();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+Claim_No,Patient_Name,DOS_From,Proc_Cd,Rendering_Provider,Ins_Name,Chg_Amt,Claim_Status,Denial_Reason,Denial_Date,Ins_Paid,Expected_Amt,Pt_Balance
+000481700,"Dunmore, Farah",10/14/2026,90471,"Torres, Marisol NP",Humana Gold,$38.00,Paid,,,21.12,21.12,
+000481707,"Lindgren, Uma",08/04/2026,99215,"Okoye, Adaeze MD",Cigna Open Access,$298.00,Denied,CO-97,9/07/2026,0.00,,
+000481714,"Jankowski, Avery",09/21/2026,90471,"Okoye, Adaeze MD",Aetna PPO,$38.00,Open,,,,,
+000481721,"Holloway, Silas",08/08/2026,99213,"Okoye, Adaeze MD",Cigna Open Access,$148.00,Denied,CO-27,9/11/2026,0.00,,
+000481728,"Kimura, Ivo",10/05/2026,99214,"Torres, Marisol NP",Cigna Open Access,$212.00,Denied,CO-16,10/17/2026,0.00,,
+000481735,"Jankowski, Dmitri",13/41/2026,99213,"Torres, Marisol NP",Aetna PPO,$148.00,Paid,,,78.08,78.08,
+000481742,"Holloway, Mateo",09/03/2026,99396,"Torres, Marisol NP",Medicare Part B,$265.00,Paid,,,116.62,159.44,
+000481749,"Fairbanks, Avery",10/11/2026,99213,"Torres, Marisol NP",Medicaid - State,$148.00,Paid,,,65.99,85.99,20.00
+000481756,"Holloway, Paloma",08/08/2026,99213,"Okoye, Adaeze MD",Humana Gold,$148.00,Open,,,,,
+000481763,"Grisham, Uma",08/15/2026,99215,"Torres, Marisol NP",Aetna PPO,$298.00,Denied,CO-50,9/18/2026,0.00,,
+000481770,"Ekwueme, Avery",09/07/2026,90471,"Okoye, Adaeze MD",Blue Cross Blue Shield,$38.00,Paid,,,22.94,22.94,
+000481777,"Dunmore, Oren",10/11/2026,90471,"Torres, Marisol NP",Aetna PPO,$38.00,Denied,CO-50,10/18/2026,0.00,,
+000481784,"Albright, Tova",09/27/2026,99215,"Torres, Marisol NP",UnitedHealthcare Choice,$298.00,Paid,,,119.39,151.62,
+000481791,"Castellanos, Uma",09/05/2026,99215,"Okoye, Adaeze MD",UnitedHealthcare Choice,$298.00,Paid,,,131.30,166.30,35.00
+000481798,"Kimura, Rosa",10/04/2026,99214,"Okoye, Adaeze MD",Humana Gold,$212.00,Open,,,,,
+000481805,"Dunmore, Yusuf",09/20/2026,90471,"Torres, Marisol NP",UnitedHealthcare Choice,$38.00,Paid,,,19.22,19.22,
+000481812,"Castellanos, Hana",10/08/2026,90471,"Torres, Marisol NP",Cigna Open Access,$38.00,Paid,,,19.80,19.80,
+,"Grisham, Oren",10/02/2026,99215,"Okoye, Adaeze MD",Aetna PPO,$298.00,Paid,,,107.71,181.80,20.00
+000481826,"Beaumont, Lena",08/10/2026,99213,"Okoye, Adaeze MD",Medicare Part B,$148.00,Denied,CO-50,9/13/2026,0.00,,
+000481833,"Castellanos, Silas",10/12/2026,99396,"Okoye, Adaeze MD",Aetna PPO,$265.00,Open,,,,,
+000481840,"Holloway, Carmen",09/23/2026,90471,"Torres, Marisol NP",UnitedHealthcare Choice,$38.00,Paid,,,19.15,19.15,
+000481847,"Lindgren, Yusuf",08/03/2026,99214,"Okoye, Adaeze MD",Medicaid - State,$212.00,Denied,CO-197,9/06/2026,0.00,,
+000481854,"Grisham, Avery",09/03/2026,99396,"Torres, Marisol NP",Cigna Open Access,$265.00,Open,,,,,
+000481861,"Beaumont, Carmen",10/11/2026,99213,"Okoye, Adaeze MD",Humana Gold,$148.00,Denied,CO-97,10/18/2026,0.00,,
+000481868,"Lindgren, Wren",09/14/2026,99213,"Torres, Marisol NP",Medicare Part B,$148.00,Open,,,,,
+000481875,"Jankowski, Carmen",10/02/2026,90471,"Torres, Marisol NP",Aetna PPO,$38.00,Denied,CO-27,10/14/2026,0.00,,

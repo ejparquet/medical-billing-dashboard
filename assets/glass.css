@@ -552,3 +552,7 @@
     .day-row > :last-child { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; }
     .req { grid-template-columns: minmax(0, 1fr); }
   }
+  a.pill { transition: transform .35s var(--spring), color .2s; }
+  a.pill:hover { color: var(--ink); transform: translateY(-1px); }
+  a.pill:active { transform: scale(.97); }
+  a.pill:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
